@@ -46,7 +46,7 @@ const DOTC={busy:'var(--warn)',idle:'var(--ok)',waiting:'var(--bad)',gone:'var(-
 async function drawSessions(){let r;try{r=await (await fetch('/sessions')).json()}catch{return}
  document.getElementById('app').innerHTML=r.rows.length?r.rows.map(x=>`<div class="srow${x.status==='gone'?' dim':''}"><span class="dot" style="background:${DOTC[x.status]}"></span><span><b>${x.id===r.current?'▸ ':''}${esc(x.name)}</b> <code>${esc(x.project)}</code></span><span class="sub">${ago(Date.now()-x.updatedAt)}</span><span class="meta">${esc(x.model)} · ${typeof x.context==='number'?Math.round(x.context)+'% ctx':'–'}${x.branch?' · ⎇ '+esc(x.branch):''}</span></div>`).join(''):'<p class="sub">No session active in the last 24 hours.</p>'}
 let noteScope='project';
-async function postNote(b){const r=await fetch('/notes',{method:'POST',body:JSON.stringify(b)});return r.json()}
+async function postNote(b){const r=await fetch('/notes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()}
 function noteList(n,scope,title){return `<h2>${title}</h2>`+(n.length?n.map(x=>`<div class="note${x.done?' done':''}"><button data-op="toggle" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">${x.done?'☑':'☐'}</button><span>${esc(x.text)}</span><button data-op="delete" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">✕</button></div>`).join(''):'<p class="sub">no notes</p>')}
 async function drawNotes(){const typing=document.getElementById('nt');if(typing&&typing.value)return; // do not wipe a half-typed note
  let n;try{n=await (await fetch('/notes')).json()}catch{return}
@@ -88,6 +88,6 @@ async function drawOverview(){let s;try{s=await (await fetch('/state')).json()}c
  ${(ov.timeline||[]).length?`<h2>Timeline</h2><ul class="tl">${ov.timeline.slice(-5).map(t=>`<li><span class="sub">${clk(t.at)}</span> ${esc(t.text)}</li>`).join('')}</ul>`:''}
  ${s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:''}
  <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`;
- document.getElementById('reset').onclick=async()=>{await fetch('/reset',{method:'POST'});setTimeout(draw,1500)}}
+ document.getElementById('reset').onclick=async()=>{await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});setTimeout(draw,1500)}}
 draw();setInterval(draw,3000);
 </script></body></html>

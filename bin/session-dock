@@ -304,11 +304,27 @@ function resetWindow(dir) {
   return true;
 }
 
+// Browser-view guard (PB-2): answer only to our own loopback names, and accept writes only from
+// our own page (same origin, JSON body). Returns 0 to let the request through, else the status.
+function guardRequest(req, port) {
+  const own = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (!own.includes(String(req.headers.host || '').toLowerCase())) return 421;
+  if (req.method === 'POST') {
+    const origin = req.headers.origin;
+    if (origin !== undefined && !own.some((h) => origin.toLowerCase() === `http://${h}`)) return 403;
+    if (req.headers['sec-fetch-site'] === 'cross-site') return 403;
+    if (!/^application\/json\s*(;|$)/i.test(String(req.headers['content-type'] || ''))) return 403;
+  }
+  return 0;
+}
+
 function serve(dir) {
   const http = require('http');
   const port = Number(process.env.SESSION_DOCK_PORT || 7777);
   const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'));
   http.createServer((req, res) => {
+    const refused = guardRequest(req, port);
+    if (refused) { res.writeHead(refused, { 'content-type': 'text/plain' }); return res.end('refused\n'); }
     const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
     const url = req.url.split('?')[0];
     if (url === '/state') {

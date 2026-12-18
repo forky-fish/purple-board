@@ -78,11 +78,27 @@ export function buildTabs(globalConfig, projectConfig) {
   return tabs.length ? tabs : DEFAULT_TABS.map((id) => BUILTIN[id])
 }
 
+// PB-6: session files hold answer lines and file names and were never removed. At session start
+// drop the records not touched for 30 days (by file time); the views read only the recent ones.
+export const KEEP_RECORDS_MS = 30 * 24 * 3600 * 1000
+
+export async function pruneRecords($, dir, now = Date.now()) {
+  try {
+    const base = dir + '/sessions'
+    for (const entry of await $.fs.list(base)) {
+      if (entry.kind === 'file' && entry.name.endsWith('.json') && now - entry.mtimeMs > KEEP_RECORDS_MS) {
+        try { await $.fs.remove(base + '/' + entry.name) } catch { /* next start */ }
+      }
+    }
+  } catch { /* no records yet */ }
+}
+
 async function init($) {
   const home = await $.env.get('HOME')
   const dir = home + '/.claude/session-dock'
   const root = await $.session.root()
   const sessionId = await $.session.id()
+  await pruneRecords($, dir)
   const saved = await readJson($, dir + '/sessions/' + sessionId + '.json')
   const state = saved?.v === 2 && saved.state ? saved.state : { since: Date.now(), head: '', modules: {} }
   if (!state.head) state.head = (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''

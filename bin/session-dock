@@ -86,6 +86,7 @@ function renderTable(rows, width) {
   const out = [];
   // Narrow sidebar: render each row as "key: value" pairs instead of a grid.
   const [head, ...body] = cells;
+  if (!head) return []; // only separator rows
   if (!body.length) return head.map((c) => inline(c));
   if (head.length === 2) {
     // Key/value table: one line per row.
@@ -265,15 +266,16 @@ function stateOverview(record, width) {
 
 function render(dir, width) {
   const file = cardPath(dir);
+  let source = null, stat = null;
+  try { stat = fs.statSync(file); source = clean(fs.readFileSync(file, 'utf8')); } catch { /* no card */ }
   let body;
-  try {
-    const stat = fs.statSync(file);
-    body = renderMarkdown(clean(fs.readFileSync(file, 'utf8')), width);
+  if (source !== null) {
+    body = renderMarkdown(source, width);
     const age = Math.round((Date.now() - stat.mtimeMs) / 60000);
     const ageText = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.round(age / 60)} h ago`;
     while (body.length && body[body.length - 1] === '') body.pop();
     body.push('', `${age > 60 ? S.yellow : S.grey}card updated ${ageText}${S.reset}`);
-  } catch {
+  } else {
     body = renderMarkdown(`# No dock card\n\nCreate \`${path.relative(dir, file) || file}\` or run \`session-dock init\`.`, width);
   }
   return [...stateOverview(readState(dir), width), ...body, ...liveFacts(dir, width)].join('\n');

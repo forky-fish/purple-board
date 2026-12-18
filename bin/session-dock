@@ -29,6 +29,19 @@ const S = {
   purple: esc('38;5;141'), cyan: esc(36), green: esc(32), yellow: esc(33), red: esc(31), grey: esc('38;5;245'),
 };
 
+// PB-3: external strings (card, git output, session state) must not carry terminal control
+// sequences. Drop C0 (except newline and tab), DEL and C1 characters before any styling.
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+function clean(s) {
+  return String(s).replace(CONTROL, '');
+}
+function cleanDeep(v) {
+  if (typeof v === 'string') return clean(v);
+  if (Array.isArray(v)) return v.map(cleanDeep);
+  if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = cleanDeep(v[k]); return o; }
+  return v;
+}
+
 function cardPath(dir) {
   return process.env.SESSION_DOCK_FILE || path.join(dir, '.claude', 'dock.md');
 }
@@ -135,7 +148,7 @@ function renderMarkdown(md, width) {
 
 function git(dir, args) {
   try {
-    return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return clean(execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim();
   } catch {
     return null;
   }
@@ -168,7 +181,7 @@ function allRecords() {
   const out = [];
   for (const n of names) {
     const r = readJson(path.join(base, n));
-    if (r && r.v === 2 && r.view && r.view.session) out.push(r);
+    if (r && r.v === 2 && r.view && r.view.session) out.push(cleanDeep(r));
   }
   return out;
 }
@@ -249,7 +262,7 @@ function render(dir, width) {
   let body;
   try {
     const stat = fs.statSync(file);
-    body = renderMarkdown(fs.readFileSync(file, 'utf8'), width);
+    body = renderMarkdown(clean(fs.readFileSync(file, 'utf8')), width);
     const age = Math.round((Date.now() - stat.mtimeMs) / 60000);
     const ageText = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.round(age / 60)} h ago`;
     while (body.length && body[body.length - 1] === '') body.pop();

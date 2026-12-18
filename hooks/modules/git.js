@@ -16,9 +16,13 @@ const VIEWS = [
 // Graph columns cycle through these (Ink colour names).
 const PALETTE = ['red', 'green', 'yellow', 'blue', 'magenta', 'cyan']
 
+// PB-4: a repository's own config can name helpers (core.fsmonitor, hooks) that git would run
+// as the user; switch them off for every call the dock makes.
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+
 async function git(ctx, cwd, args, timeoutMs = 8000) {
   try {
-    const r = await ctx.run(['git', ...args], timeoutMs, cwd)
+    const r = await ctx.run(['git', ...SAFE_GIT, ...args], timeoutMs, cwd)
     return r.exitCode === 0 ? r.stdout.replace(/\s+$/, '') : null
   } catch {
     return null
@@ -67,9 +71,9 @@ async function discover(ctx) {
     repo.rel = relative(ctx.root, repo.path)
   }
   repos = repos.filter((repo) => repo.branch) // drops stray .git entries that are no repository
-  // Default: the repository containing the root, else the most recently touched one.
-  const newest = repos.reduce((best, r) => (!best || r.mtime > best.mtime ? r : best), null)
-  return { repos, fallback: top || newest?.path || '' }
+  // Default: the repository containing the root. Nested repositories are never picked
+  // automatically (PB-4): git runs in one only after the person chose it.
+  return { repos, fallback: top || '' }
 }
 
 function branchLabel(repo) {
@@ -217,7 +221,7 @@ const RENDERERS = { status: renderStatus, graph: renderGraph, branches: renderBr
 
 function selected(ctx, d, live) {
   const repos = live.repos || []
-  return repos.find((r) => r.path === d.repo)?.path || live.fallback || (repos[0] && repos[0].path) || ctx.root
+  return repos.find((r) => r.path === d.repo)?.path || live.fallback || ''
 }
 
 export default {
@@ -244,7 +248,7 @@ export default {
     const cwd = selected(ctx, d, live)
     live.cwd = cwd
     live.shown = d.view
-    live.data = { [d.view]: await LOADERS[d.view](ctx, cwd) }
+    live.data = { [d.view]: cwd ? await LOADERS[d.view](ctx, cwd) : null }
   },
 
   render(ctx, el) {
@@ -291,7 +295,9 @@ export default {
       },
     }))
     buttons.push(el.Button({ key: 'rescan', label: 'rescan', hotkey: 'f', plain: true, dimColor: true, onPress: () => { live.rescan = true; ctx.refresh() } }))
-    const body = live.shown === d.view && live.data ? RENDERERS[d.view](ctx, el, live.data[d.view]) : [el.Text({ key: 'loading', dimColor: true, children: ['loading…'] })]
+    const unchosen = !live.cwd && repos.length
+    const body = unchosen ? [el.Text({ key: 'choose', dimColor: true, children: ['Repositories found below the session folder: press o to choose one. Git runs there only after you choose.'] })]
+      : live.shown === d.view && live.data ? RENDERERS[d.view](ctx, el, live.data[d.view]) : [el.Text({ key: 'loading', dimColor: true, children: ['loading…'] })]
     return [
       ...picker,
       el.Box({ key: 'views', flexDirection: 'row', columnGap: 2, children: buttons }),

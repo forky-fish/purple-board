@@ -286,8 +286,14 @@ function width() {
 }
 
 function watch(dir) {
+  // A render error (odd card, odd record) must not end the sidebar: show it and draw again on
+  // the next change or tick.
   const draw = () => {
-    process.stdout.write('\x1b[2J\x1b[H' + render(dir, width()) + '\n');
+    let text;
+    try { text = render(dir, width()); } catch (e) {
+      text = `${S.red}dock render error:${S.reset} ${clean(e && e.message ? e.message : e).slice(0, 200)}\n${S.grey}will retry on the next change${S.reset}`;
+    }
+    process.stdout.write('\x1b[2J\x1b[H' + text + '\n');
   };
   draw();
   const file = cardPath(dir);

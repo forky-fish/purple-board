@@ -23,9 +23,15 @@ export function fileModule({ id, title, file, confine = false }) {
     const target = resolveIn(ctx.root, file)
     if (!inside(root, target)) return false
     try { // follow symlinks: a link in the repository may point anywhere
-      const real = async (p) => (await ctx.run(['realpath', '-e', '--', p], 5000)).stdout.trim()
+      // Both lookups must succeed: $.process.run resolves for any exit code (and a BSD realpath
+      // has no -e), so check the exit code and a non-empty answer, else refuse.
+      const real = async (p) => {
+        const r = await ctx.run(['realpath', '-e', '--', p], 5000)
+        const out = String(r.stdout || '').trim()
+        return r.exitCode === 0 && out ? out : null
+      }
       const [r, t] = [await real(root), await real(target)]
-      return !t || (Boolean(r) && inside(r, t))
+      return r !== null && t !== null && inside(r, t)
     } catch { return false }
   }
   return {
@@ -40,7 +46,7 @@ export function fileModule({ id, title, file, confine = false }) {
     },
     render(ctx, el) {
       const { text, refused } = ctx.live(id)
-      if (refused) return [el.Text({ key: 'refused', dimColor: true, children: ['Refused: ' + file + ' is outside the session folder.'] })]
+      if (refused) return [el.Text({ key: 'refused', dimColor: true, children: ['Refused: ' + file + ' is not a path inside the session folder.'] })]
       if (!text) return [el.Text({ key: 'none', dimColor: true, children: ['No file at ' + file + '.'] })]
       return [el.Text({ key: 'path', dimColor: true, children: [file] }), el.Markdown({ key: 'md', text: clip(text) })]
     },

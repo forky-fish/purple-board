@@ -71,7 +71,7 @@ function buildTabs(globalConfig, projectConfig) {
     if (typeof entry === 'string' && BUILTIN[entry]) tabs.push(BUILTIN[entry])
     else if (entry && typeof entry === 'object' && /^[\w-]{1,32}$/.test(entry.id || '')) {
       const title = String(entry.title || entry.id).slice(0, 20)
-      if (typeof entry.file === 'string') tabs.push(fileModule({ id: entry.id, title, file: entry.file }))
+      if (typeof entry.file === 'string') tabs.push(fileModule({ id: entry.id, title, file: entry.file, confine: fromProject }))
       else if (!fromProject && Array.isArray(entry.command) && entry.command.length) tabs.push(commandModule({ id: entry.id, title, command: entry.command.map(String) }))
     }
   }

@@ -174,12 +174,17 @@ function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 
-function allRecords() {
+// Views read only records touched in the last 24 h (by file time, so old files are not even parsed);
+// the plugin removes records older than 30 days at session start (PB-6).
+const RECENT_MS = 24 * 3600 * 1000;
+
+function allRecords(maxAgeMs = RECENT_MS) {
   const base = path.join(HOME_DIR, 'sessions');
   let names = [];
   try { names = fs.readdirSync(base).filter((n) => n.endsWith('.json')); } catch { /* none yet */ }
   const out = [];
   for (const n of names) {
+    try { if (Date.now() - fs.statSync(path.join(base, n)).mtimeMs > maxAgeMs) continue; } catch { continue; }
     const r = readJson(path.join(base, n));
     if (r && r.v === 2 && r.view && r.view.session) out.push(cleanDeep(r));
   }
@@ -188,9 +193,10 @@ function allRecords() {
 
 // The session this view shows: the chosen one, else the newest whose cwd is dir.
 function readState(dir) {
-  const records = allRecords();
-  if (wantedSession) return records.find((r) => r.view.session.id === wantedSession) || null;
-  return records.filter((r) => r.view.session.cwd === dir).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+  if (wantedSession) { // an explicitly chosen session is found whatever its age
+    return allRecords(Infinity).find((r) => r.view.session.id === wantedSession) || null;
+  }
+  return allRecords().filter((r) => r.view.session.cwd === dir).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 
 const label = (k) => ({ five_hour: '5h', seven_day: '7d' }[k] || String(k).slice(0, 7));

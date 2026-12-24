@@ -27,10 +27,9 @@ Round H1 (2026-12-24), kill rate before the round -> now (`--jobs 8`, base opera
 Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up lines that combine `**bold**` with a link
 (the link pattern matches the `[` of an ANSI sequence); it is not pinned by a test. `watch` is covered by `watch.test.mjs` only.
 
-## Resume (2026-12-24)
+## Resume (2026-12-24, evening)
 
-H1 mutation round finished: no module is below 85 % (bin/session-dock 95 %). Open PRs, stacked: #8 `claude/q-mutation-h1`
-(base main) <- #9 `claude/q-mutation-h1-2` <- #10 `claude/q-mutation-h1-3`. Review requests: purple-orchestrator PR #540.
-Gate tickets `pb-h1-r1-pinned`, `pb-h1-r2-pinned`, `pb-h1-r3-pinned` (worktrees `../pb-h1-gate`, `-gate2`, `-gate3`) were queued
-in heavy-run with no result yet: read the logs in the session scratchpad or `~/.local/state/heavy-run.log`; remove the worktrees
-afterwards. Next: retarget the stack to `main` as it merges; optional follow-up: fix the `inline()` link/ANSI bug in `bin/session-dock`.
+H1 mutation round finished (PRs #8 <- #9 <- #10, stacked, review pending; gate tickets `pb-h1-r1/r2/r3-pinned` queued in heavy-run).
+Read audit round 2 of this repository: purple-orchestrator PR #611 (`docs/audits/purple-board-q1224b-r2-2026-12.md`, lines
+PBq1224b-1..8; round 1 is #599, PBQ2-1..4). Nothing in this repository changed for it. Next: retarget the stack to `main` as it
+merges; fix lines PBq1224b-1 and -2 first (both medium) once the owner releases them; optional: the `inline()` link/ANSI bug.

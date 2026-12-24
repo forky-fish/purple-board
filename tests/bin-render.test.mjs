@@ -223,3 +223,42 @@ test('overview: the away digest and the timeline', () => {
   assert.ok(overview({ commits: ['only'] }).text.includes('• 1 commits')); assert.ok(!overview({ commits: ['only'] }).text.includes('pushed'))
   assert.ok(overview({ state: { modules: { overview: { away: { workMs: 89999 } } } } }).text.includes('1 min of work'))
 })
+
+test('card Markdown: paragraphs keep one blank line between them', () => {
+  const lines = project('para one\n\n\npara two\n').render().text.split('\n')
+  const i = lines.indexOf('para one')
+  assert.deepEqual(lines.slice(i, i + 3), ['para one', '', 'para two'])
+})
+
+test('overview: meter colours switch exactly at 65 and 85 percent; a trend needs two values', () => {
+  const bar = (p) => overview({ usage: { contextPercent: p } }).out.split('\n').find((l) => l.includes('context') && l.includes('%') && !l.includes('⚠'))
+  assert.ok(bar(85).includes('\x1b[31m')); assert.ok(bar(84).includes('\x1b[33m')); assert.ok(bar(65).includes('\x1b[33m')); assert.ok(bar(64).includes('\x1b[32m'))
+  const trend = (history) => overview({ state: { modules: { overview: { history } } } }).text.split('\n').find((l) => l.startsWith('trend'))
+  assert.equal(trend([10, 90]), 'trend   ▁█'); assert.equal(trend([10]), undefined); assert.equal(trend([]), undefined)
+})
+
+test('--session in front of the command, and init below missing folders', () => {
+  const p = project('card\n')
+  writeRecord(p.home, rec('older', p.proj, { rec: { updatedAt: NOW() - 5000 } })); writeRecord(p.home, rec('newer', p.proj))
+  const r = run(p.home, ['--session', 'older', 'render', p.proj])
+  assert.match(r.text, /N-older/)
+  const nested = path.join(p.proj, 'a', 'b', 'dock.md')
+  assert.match(run(p.home, ['init', p.proj], { SESSION_DOCK_FILE: nested }).out, /^created: /)
+  assert.ok(fs.existsSync(nested))
+  p.cleanup()
+})
+
+test('open: splits the tmux window with the dock; width, session and exit status are passed on', () => {
+  const p = project('card\n'); const bin = tmp('sdock-fakebin-'); const log = path.join(bin, 'log.json')
+  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\nnode -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ argv: process.argv.slice(2), session: process.env.SESSION_DOCK_SESSION || null }))' "${log}" "$@"\nexit \${FAKE_TMUX_EXIT:-0}\n`, { mode: 0o755 })
+  const open = (extra, args = ['open', p.proj]) => spawnSync(process.execPath, [BIN, ...args], { env: { ...env(p.home), PATH: bin + ':' + process.env.PATH, TMUX: '/tmp/tmux-x/default,1,0', ...extra }, encoding: 'utf8' })
+  let r = open({})
+  assert.equal(r.status, 0)
+  assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), { argv: ['split-window', '-h', '-d', '-l', '44', '-c', p.proj, process.execPath, BIN, 'watch', p.proj], session: null })
+  r = open({ SESSION_DOCK_WIDTH: '60', FAKE_TMUX_EXIT: '3' }, ['--session', 'abc', 'open', p.proj])
+  assert.equal(r.status, 3)
+  assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), { argv: ['split-window', '-h', '-d', '-l', '60', '-c', p.proj, process.execPath, BIN, 'watch', p.proj], session: 'abc' })
+  const gone = spawnSync(process.execPath, [BIN, 'open', p.proj], { env: { ...env(p.home), PATH: '/nonexistent', TMUX: '1' }, encoding: 'utf8' })
+  assert.equal(gone.status, 1) // tmux could not be started
+  p.cleanup(); fs.rmSync(bin, { recursive: true, force: true })
+})

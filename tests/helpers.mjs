@@ -30,6 +30,7 @@ export function request(port, method, url, headers = {}, body) {
       res.on('end', () => resolve({ status: res.statusCode, body: data }))
     })
     req.on('error', reject)
+    req.setTimeout(8000, () => req.destroy(new Error('request timed out'))) // a hung server fails the test instead of ending it
     if (body !== undefined) req.write(body)
     req.end()
   })

@@ -21,7 +21,11 @@ async function start({ records = [], live = [], card } = {}) {
   const port = await freePort()
   const child = spawn(process.execPath, [BIN, 'serve', proj], { env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] })
   servers.push(child)
-  const banner = await new Promise((resolve) => { child.stdout.once('data', (d) => resolve(String(d))) })
+  const banner = await new Promise((resolve, reject) => {
+    child.stdout.once('data', (d) => resolve(String(d)))
+    child.once('exit', () => reject(new Error('server exited before it listened')))
+    setTimeout(() => reject(new Error('server did not start')), 8000).unref()
+  })
   const json = { host: `127.0.0.1:${port}`, 'content-type': 'application/json' }
   const get = (url) => request(port, 'GET', url, { host: json.host })
   const post = (url, body) => request(port, 'POST', url, json, JSON.stringify(body))
@@ -63,7 +67,7 @@ test('serve /sessions: rows joined with live files, order, names and models; cur
       { view: { session: { id: 'odd1', model: 'strange', cwd: '' } }, updatedAt: now - 3000 },
       { view: { session: { id: 'old1' } }, updatedAt: now - 25 * 3600 * 1000 },
     ],
-    live: [{ sessionId: 'busy1', status: 'busy', name: 'Live name', updatedAt: now + 5000 }, { sessionId: 'idle1', status: 'idle' }, { sessionId: 'odd1', status: 'weird' }, '{bad', { status: 'busy' }],
+    live: ['{bad', { sessionId: 'busy1', status: 'busy', name: 'Live name', updatedAt: now + 5000 }, '{also bad', { sessionId: 'idle1', status: 'idle' }, { sessionId: 'odd1', status: 'weird' }, { status: 'busy' }],
   })
   const { rows, current } = await s.parse('/sessions')
   assert.deepEqual(rows.map((r) => [r.id, r.status]), [['busy1', 'busy'], ['idle1', 'idle'], ['odd1', 'idle'], ['gone1abcdefgh', 'gone']])
@@ -71,7 +75,7 @@ test('serve /sessions: rows joined with live files, order, names and models; cur
   assert.equal(by.busy1.name, 'Live name'); assert.equal(by.idle1.name, 'Idle'); assert.equal(by.gone1abcdefgh.name, 'gone1abc')
   assert.deepEqual([by.busy1.model, by.idle1.model, by.gone1abcdefgh.model, by.odd1.model], ['sonnet 4.5', 'opus 4.1', 'fable 5.2', ''])
   assert.deepEqual([by.busy1.context, by.busy1.branch, by.gone1abcdefgh.project, by.odd1.project], [40, 'dev', 'proj-z', ''])
-  assert.equal(by.busy1.updatedAt, now + 5000); assert.ok(rows.every((r) => r.id !== 'old1'))
+  assert.equal(by.busy1.updatedAt, now + 5000); assert.equal(by.idle1.updatedAt, now - 1000); assert.equal(by.gone1abcdefgh.updatedAt, now - 2000); assert.ok(rows.every((r) => r.id !== 'old1'))
   assert.equal(current, 'idle1') // the newest record of the project folder
   s.stop()
 })
@@ -116,6 +120,7 @@ test('serve /notes: add, toggle, delete with the shown text; wrong text or index
 
 test('serve /artifacts and /artifact-file: only files some session recorded, HTML only, sandboxed', async () => {
   const dirs = tmp('sdock-art-')
+  fs.writeFileSync(path.join(dirs, 'unrecorded.html'), 'secret') // exists, but no session recorded it
   const page = path.join(dirs, 'page.html'), other = path.join(dirs, 'other.html'), note = path.join(dirs, 'note.txt'), missing = path.join(dirs, 'gone.html')
   for (const f of [page, other, note]) fs.writeFileSync(f, '<h1>' + path.basename(f) + '</h1>')
   const items = [{ url: 'https://claude.ai/artifact/a', title: 'A', file_path: page }, { url: 'https://claude.ai/artifact/b', title: 'B', file_path: note }, { url: 'https://claude.ai/artifact/c', title: 'C', file_path: missing }, { url: 'https://claude.ai/artifact/d', title: 'D' }]
@@ -156,5 +161,26 @@ test('serve: an oversized body is cut off and the notes stay untouched', async (
   const big = JSON.stringify({ op: 'add', text: 'y'.repeat(30000) })
   await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, big).catch(() => {})
   assert.equal(fs.existsSync(noteFile(s, 'project')), false)
+  s.stop()
+})
+
+test('serve /sessions: within one status the most recently updated session comes first', async () => {
+  const now = NOW()
+  const ids = [['a-old', 5000], ['a-new', 1000], ['b-new', 1000], ['b-old', 9000], ['c-mid', 3000]]
+  const s = await start({ records: ids.map(([id, age]) => ({ view: { session: { id } }, updatedAt: now - age })) })
+  const { rows } = await s.parse('/sessions')
+  assert.deepEqual(rows.map((r) => r.id).filter((id) => id !== 'b-new' && id !== 'a-new'), ['c-mid', 'a-old', 'b-old'])
+  assert.deepEqual(rows.map((r) => r.updatedAt), [...rows.map((r) => r.updatedAt)].sort((a, b) => b - a))
+  s.stop()
+})
+
+test('serve: a body of exactly 20000 characters is still read; the page is served for every window size', async () => {
+  const s = await start()
+  const head = '{"op":"add","text":"', tail = '"}'
+  const body = head + 'z'.repeat(20000 - head.length - tail.length) + tail
+  assert.equal(body.length, 20000)
+  const r = await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, body)
+  assert.equal(r.status, 200)
+  assert.equal((await s.parse('/notes')).project.length, 1)
   s.stop()
 })

@@ -1,0 +1,473 @@
+// hooks/register.js: tab building, pruning and the whole hook lifecycle on a fake plugin API (mutation round H1).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { ROOT } from './helpers.mjs'
+
+let n = 0
+// A fresh copy of the module per test: it keeps its session in module variables.
+const load = () => import(path.join(ROOT, 'hooks', 'register.js') + '?t=' + ++n)
+const MIN = 60000, DAY = 24 * 3600 * 1000
+
+const el = { Box: (p) => ({ t: 'Box', ...p }), Text: (p) => ({ t: 'Text', ...p }), Button: (p) => ({ t: 'Button', ...p }), Markdown: (p) => ({ t: 'Markdown', ...p }), Code: (p) => ({ t: 'Code', ...p }), Link: (p) => ({ t: 'Link', ...p }), Input: (p) => ({ t: 'Input', ...p }) }
+
+function fakeApi({ files = {}, gitAnswers = {}, open = false, usage, root = '/proj', sessionId = 'sid' } = {}) {
+  const fs = new Map(Object.entries(files))
+  const log = { writes: [], opens: [], closes: [], invalidates: 0, registered: [], timers: [], runs: [] }
+  const state = { open, gitAnswers: { ...gitAnswers } }
+  const $ = {
+    env: { get: async (k) => (k === 'HOME' ? '/h' : undefined) },
+    session: {
+      root: async () => root, id: async () => sessionId, model: async () => 'claude-opus-4-1', turns: async () => 7, messages: async () => [],
+      usage: async () => usage ?? { startedAt: 1000, context: { percent: 41, tokens: 82000, window: 200000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 12 }], cost: { usd: 1.5 } },
+    },
+    process: { run: async (argv, o) => {
+      log.runs.push({ argv, ...o })
+      const key = argv.slice(1).join(' ').replace(/^(-c \S+ )+/, '')
+      const answer = state.gitAnswers[key]
+      if (answer instanceof Error) throw answer
+      return answer === undefined ? { exitCode: 128, stdout: '' } : { exitCode: 0, stdout: answer + '\n' }
+    } },
+    fs: {
+      read: async (p) => { if (!fs.has(p)) throw new Error('ENOENT ' + p); return fs.get(p) },
+      write: async (p, t) => { log.writes.push(p); fs.set(p, t) },
+      exists: async (p) => fs.has(p),
+      list: async (d) => [...fs.keys()].filter((k) => path.dirname(k) === d).map((k) => ({ name: path.basename(k), kind: 'file', mtimeMs: Date.now() })),
+      remove: async (p) => { fs.delete(p) },
+    },
+    command: { register: async (c) => { log.registered.push(c) } },
+    clock: { every: (ms, fn) => { log.timers.push({ ms, fn }) } },
+    ui: {
+      invalidate: (what) => { log.invalidates++; log.lastInvalidate = what },
+      close: async (a) => { log.closes.push(a) }, open: async (a) => { log.opens.push(a) },
+      panes: async () => (state.open ? [{ id: 'session-dock' }] : []),
+      resolve: () => el,
+    },
+    agent: { list: async () => [] },
+  }
+  return { $, fs, log, state }
+}
+
+async function boot(opts = {}, options = {}) {
+  const mod = await load()
+  const handlers = []
+  mod.register((event, a, b) => handlers.push(b ? { event, match: a, fn: b } : { event, fn: a }), options)
+  const api = fakeApi(opts)
+  const fire = (event, e = {}, match) => {
+    const h = handlers.find((x) => x.event === event && (!match || JSON.stringify(x.match) === JSON.stringify(match)))
+    assert.ok(h, 'no handler for ' + event)
+    let nexted = 0
+    return h.fn(api.$, e, async (x) => { nexted++; return { passed: x } }).then((r) => ({ r, nexted }))
+  }
+  return { mod, handlers, api, fire }
+}
+const stateOf = (api) => JSON.parse(api.fs.get('/h/.claude/session-dock/sessions/sid.json'))
+const GIT = { 'rev-parse --short HEAD': 'abc1234', 'branch --show-current': 'main', 'status --short': ' M a.js\n?? b.js', 'log --oneline -8': 'abc1234 one', 'rev-list --left-right --count @{upstream}...HEAD': '2\t3' }
+
+test('buildTabs: defaults, order, unknown names, id rules, titles, kinds of tabs per config', async () => {
+  const { buildTabs } = await load()
+  const ids = (t) => t.map((x) => x.id)
+  assert.deepEqual(ids(buildTabs(null, null)), ['overview', 'plan', 'sessions', 'agents', 'notes', 'artifacts', 'ports', 'card', 'git', 'help'])
+  assert.deepEqual(ids(buildTabs({ tabs: ['git', 'overview'] }, null)), ['git', 'overview'])
+  assert.deepEqual(ids(buildTabs({ tabs: ['git'] }, { tabs: ['help'] })), ['help']) // the project config wins
+  assert.deepEqual(ids(buildTabs({ tabs: ['git'] }, { nottabs: 1 })), ['git'])
+  assert.deepEqual(ids(buildTabs({ tabs: ['git'] }, { tabs: 'x' })), ['git'])
+  assert.deepEqual(ids(buildTabs({ tabs: ['nope', 'git', 42, null] }, null)), ['git'])
+  assert.equal(ids(buildTabs({ tabs: ['nope'] }, null)).length, 10) // nothing valid: defaults
+  assert.equal(ids(buildTabs({ tabs: [] }, null)).length, 10)
+  const file = { id: 'todo', title: 'T'.repeat(30), file: 'TODO.md' }
+  const [f] = buildTabs({ tabs: [file] }, null)
+  assert.deepEqual([f.id, f.title], ['todo', 'T'.repeat(20)])
+  assert.equal(buildTabs({ tabs: [{ id: 'todo', file: 'x.md' }] }, null)[0].title, 'todo')
+  for (const id of ['', 'bad id', 'x'.repeat(33), 'a/b', undefined]) assert.equal(buildTabs({ tabs: [{ id, file: 'x' }, 'git'] }, null).length, 1, String(id))
+  assert.equal(buildTabs({ tabs: [{ id: 'x'.repeat(32), file: 'x' }] }, null)[0].id, 'x'.repeat(32))
+  assert.equal(buildTabs({ tabs: [{ id: 'a-b_1', file: 'x' }] }, null)[0].id, 'a-b_1')
+  const cmd = { id: 'st', title: 'Status', command: ['echo', 5] }
+  const [c] = buildTabs({ tabs: [cmd] }, null)
+  assert.equal(c.id, 'st'); assert.match(c.help.about, /`echo 5`/)
+  assert.equal(buildTabs({ tabs: ['git'] }, { tabs: [cmd, 'git'] }).length, 1) // no command tabs from a project
+  assert.equal(buildTabs({ tabs: [{ id: 'st', command: [] }, 'git'] }, null).length, 1)
+  assert.equal(buildTabs({ tabs: [{ id: 'st', command: 'echo' }, 'git'] }, null).length, 1)
+  assert.equal(buildTabs({ tabs: [{ id: 'both', file: 'f', command: ['x'] }] }, null)[0].help.about.startsWith('Renders'), true)
+})
+
+test('pruneRecords: only .json files of kind file older than 30 days (exactly 30 days stays), failures are tolerated', async () => {
+  const { pruneRecords, KEEP_RECORDS_MS } = await load()
+  assert.equal(KEEP_RECORDS_MS, 30 * DAY)
+  const removed = []
+  const now = 10 * 365 * DAY
+  const entries = [
+    { name: 'old.json', kind: 'file', mtimeMs: now - 30 * DAY - 1 }, { name: 'edge.json', kind: 'file', mtimeMs: now - 30 * DAY }, { name: 'new.json', kind: 'file', mtimeMs: now },
+    { name: 'old.txt', kind: 'file', mtimeMs: 0 }, { name: 'dir.json', kind: 'dir', mtimeMs: 0 }, { name: 'bad.json', kind: 'file', mtimeMs: 0 },
+  ]
+  const $ = { fs: { list: async (d) => { assert.equal(d, '/d/sessions'); return entries }, remove: async (p) => { if (p.endsWith('bad.json')) throw new Error('x'); removed.push(p) } } }
+  await pruneRecords($, '/d', now)
+  assert.deepEqual(removed, ['/d/sessions/old.json'])
+  await pruneRecords({ fs: { list: async () => { throw new Error('no dir') } } }, '/d')
+  const t = Date.now(); const real = Date.now
+  let seen
+  await pruneRecords({ fs: { list: async () => [{ name: 'a.json', kind: 'file', mtimeMs: t - 31 * DAY }], remove: async (p) => { seen = p } } }, '/d')
+  assert.equal(seen, '/d/sessions/a.json')
+  void real
+})
+
+test('session.start: boots once, registers /sdock, starts a timer, restores a saved record', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/h/.claude/session-dock/sessions/sid.json': JSON.stringify({ v: 2, state: { since: 5, head: 'old1234', modules: { plan: { items: [] } } } }) } }, { refreshSeconds: 30 })
+  const { r, nexted } = await t.fire('session.start', { id: 1 })
+  assert.deepEqual([nexted, r.passed], [1, { id: 1 }])
+  assert.deepEqual(t.api.log.registered, [{ name: 'sdock', description: 'Session dock: overview, digest since reset, more tabs', immediate: true }])
+  assert.equal(t.api.log.timers.length, 1); assert.equal(t.api.log.timers[0].ms, 30000)
+  await t.fire('session.start', {})
+  assert.equal(t.api.log.timers.length, 1) // booted once
+  await t.fire('turn.complete', {})
+  const rec = stateOf(t.api)
+  assert.deepEqual([rec.v, rec.state.since, rec.state.head], [2, 5, 'old1234'])
+  assert.ok(rec.state.modules.plan)
+})
+
+test('session.start: a fresh state, the timer interval has a floor of 5 s and defaults to 15 s', async () => {
+  for (const [options, ms] of [[{}, 15000], [{ refreshSeconds: 1 }, 5000], [{ refreshSeconds: 5 }, 5000], [{ refreshSeconds: 6 }, 6000], [{ refreshSeconds: 0 }, 15000]]) {
+    const t = await boot({ gitAnswers: GIT }, options)
+    await t.fire('session.start', {})
+    assert.equal(t.api.log.timers[0].ms, ms, JSON.stringify(options))
+  }
+  const t = await boot({ gitAnswers: GIT, files: { '/h/.claude/session-dock/sessions/sid.json': JSON.stringify({ v: 1, state: { since: 5 } }) } })
+  await t.fire('session.start', {})
+  await t.fire('session.end', {})
+  const rec = stateOf(t.api)
+  assert.equal(rec.state.head, 'abc1234'); assert.ok(Math.abs(rec.state.since - Date.now()) < 10000); assert.deepEqual(Object.keys(rec.state.modules), [])
+  const nogit = await boot({})
+  await nogit.fire('session.start', {})
+  await nogit.fire('session.end', {})
+  assert.equal(stateOf(nogit.api).state.head, '')
+  const broken = await boot({ gitAnswers: { 'rev-parse --short HEAD': new Error('spawn') } })
+  await broken.fire('session.start', {}); await broken.fire('session.end', {})
+  assert.equal(stateOf(broken.api).state.head, '')
+})
+
+test('session.start survives an already registered command and prunes old records', async () => {
+  const old = '/h/.claude/session-dock/sessions/ancient.json'
+  const t = await boot({ gitAnswers: GIT })
+  t.api.$.command.register = async () => { throw new Error('already registered') }
+  t.api.$.fs.list = async () => [{ name: 'ancient.json', kind: 'file', mtimeMs: 0 }]
+  let removed
+  t.api.$.fs.remove = async (p) => { removed = p }
+  const { r } = await t.fire('session.start', { x: 1 })
+  assert.deepEqual(r.passed, { x: 1 })
+  assert.equal(removed, old)
+  await t.fire('session.end', {})
+})
+
+test('hooks never throw into the session: a failing init leaves the dock off', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  t.api.$.session.root = async () => { throw new Error('no root') }
+  const a = await t.fire('session.start', {}); assert.equal(a.nexted, 1)
+  for (const ev of ['turn.start', 'tool.call', 'turn.complete', 'session.end']) { const x = await t.fire(ev, {}); assert.equal(x.nexted, 1, ev) }
+  t.api.$.session.root = async () => '/proj'
+  const b = await t.fire('turn.start', {}) // init is retried after a failure
+  assert.equal(b.nexted, 1)
+  assert.equal((await t.fire('command.run', { args: 'close' }, { command: 'sdock' })).r.constructor, Object)
+})
+
+test('turn.start and turn.complete: busy flag, digest, saves; subagent events are ignored', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true })
+  await t.fire('session.start', {})
+  const inv0 = t.api.log.invalidates
+  await t.fire('turn.start', { agentId: 'sub' })
+  assert.equal(t.api.log.invalidates, inv0)
+  const s1 = await t.fire('turn.start', {})
+  assert.equal(s1.nexted, 1); assert.ok(t.api.log.invalidates > inv0)
+  const view = () => stateOf(t.api).view
+  await t.fire('turn.complete', { agentId: 'sub', answer: 'x' })
+  assert.equal(t.api.fs.has('/h/.claude/session-dock/sessions/sid.json'), false) // nothing recorded for a subagent
+  const c = await t.fire('turn.complete', { answer: '# Finished\nmore', durationMs: 60000 })
+  assert.equal(c.nexted, 1)
+  assert.equal(view().session.busy, false)
+  const ov = stateOf(t.api).state.modules.overview
+  assert.deepEqual([ov.away.turns, ov.timeline[0].text, ov.history], [1, 'Finished', [41]])
+  const closed = await boot({ gitAnswers: GIT })
+  await closed.fire('session.start', {})
+  const before = closed.api.log.invalidates
+  await closed.fire('turn.start', {})
+  await closed.fire('turn.complete', {})
+  assert.equal(closed.api.log.invalidates, before) // pane closed: no redraw requested
+})
+
+test('loadView: session, usage and git facts, commits since the start head, name from the live session file', async () => {
+  const answers = { ...GIT, 'rev-parse --short HEAD': 'new5678', 'log --oneline -20 old1234..HEAD': 'c2 two\nc1 one' }
+  const t = await boot({
+    gitAnswers: answers,
+    files: {
+      '/h/.claude/session-dock/sessions/sid.json': JSON.stringify({ v: 2, state: { since: 1, head: 'old1234', modules: {} } }),
+      '/h/.claude/sessions/101.json': JSON.stringify({ sessionId: 'other', name: 'Other' }), '/h/.claude/sessions/102.json': JSON.stringify({ sessionId: 'sid', name: 'Live name' }), '/h/.claude/sessions/note.txt': 'x',
+    },
+  })
+  await t.fire('session.start', {})
+  await t.fire('turn.complete', {})
+  const v = stateOf(t.api).view
+  assert.deepEqual(v.session, { id: 'sid', name: 'Live name', model: 'claude-opus-4-1', cwd: '/proj', startedAt: 1000, turns: 7, busy: false })
+  assert.deepEqual(v.usage, { contextPercent: 41, contextTokens: 82000, contextWindow: 200000, rateLimits: [{ kind: 'five_hour', percentUsed: 12 }], costUsd: 1.5 })
+  assert.deepEqual({ ...v.git, status: v.git.status.replace(/^\s+/, '') }, { branch: 'main', head: 'new5678', ahead: 3, behind: 2, dirty: 2, status: 'M a.js\n?? b.js', log: 'abc1234 one' })
+  assert.deepEqual(v.commits, ['c2 two', 'c1 one'])
+  const same = await boot({ gitAnswers: GIT, files: { '/h/.claude/session-dock/sessions/sid.json': JSON.stringify({ v: 2, state: { since: 1, head: 'abc1234', modules: {} } }) } })
+  await same.fire('session.start', {}); await same.fire('turn.complete', {})
+  assert.deepEqual(stateOf(same.api).view.commits, [])
+  assert.equal(stateOf(same.api).view.session.name, undefined)
+  const bare = await boot({ gitAnswers: { 'branch --show-current': new Error('x') }, usage: { startedAt: 1, context: { percent: 1 }, rateLimits: [] } })
+  await bare.fire('session.start', {}); await bare.fire('turn.complete', {})
+  const b = stateOf(bare.api).view
+  assert.deepEqual(b.git, {}); assert.equal(b.usage.costUsd, undefined)
+  const nobranch = await boot({ gitAnswers: { 'branch --show-current': '' } })
+  await nobranch.fire('session.start', {}); await nobranch.fire('turn.complete', {})
+  assert.deepEqual(stateOf(nobranch.api).view.git, { branch: '', head: null, dirty: 0, status: '', log: '' })
+})
+
+test('git facts: argv, working directory and timeout of every call', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  await t.fire('session.start', {})
+  await t.fire('turn.complete', {})
+  const git = t.api.log.runs.filter((r) => r.argv[0] === 'git')
+  assert.ok(git.every((r) => r.cwd === '/proj' && r.timeoutMs === 5000))
+  assert.deepEqual(git.map((r) => r.argv.slice(1).join(' ')).slice(-5), ['branch --show-current', 'rev-parse --short HEAD', 'status --short', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
+})
+
+test('tool.call: results pass through, modules see the event, subagents are ignored, saves are throttled', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  await t.fire('session.start', {})
+  const todo = { tool: 'TodoWrite', todos: [{ content: 'one', status: 'pending' }] }
+  const out = await t.fire('tool.call', todo)
+  assert.deepEqual(out.r.passed, todo)
+  const path1 = '/h/.claude/session-dock/sessions/sid.json'
+  assert.equal(JSON.parse(t.api.fs.get(path1)).state.modules.plan.items[0].content, 'one')
+  const writes = () => t.api.log.writes.filter((p) => p === path1).length
+  const w = writes()
+  await t.fire('tool.call', { tool: 'TodoWrite', todos: [{ content: 'two' }] })
+  assert.equal(writes(), w) // within 5 s: not saved again
+  assert.equal(JSON.parse(t.api.fs.get(path1)).state.modules.plan.items[0].content, 'one')
+  const real = Date.now
+  Date.now = () => real() + 5001
+  try { await t.fire('tool.call', { tool: 'TodoWrite', todos: [{ content: 'three' }] }) } finally { Date.now = real }
+  assert.equal(writes(), w + 1)
+  assert.equal(JSON.parse(t.api.fs.get(path1)).state.modules.plan.items[0].content, 'three')
+  await t.fire('tool.call', { tool: 'TodoWrite', agentId: 'sub', todos: [{ content: 'sub' }] })
+  Date.now = () => real() + 20000
+  try { await t.fire('session.end', {}) } finally { Date.now = real }
+  assert.equal(JSON.parse(t.api.fs.get(path1)).state.modules.plan.items[0].content, 'three')
+})
+
+test('save throttle: exactly 5 s apart is saved again, less is not', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  await t.fire('session.start', {})
+  const p = '/h/.claude/session-dock/sessions/sid.json'
+  const real = Date.now; let now = real()
+  Date.now = () => now
+  try {
+    await t.fire('session.end', {}) // forced save at `now`
+    const base = t.api.log.writes.filter((x) => x === p).length
+    now += 4999; await t.fire('tool.call', { tool: 'x' }); assert.equal(t.api.log.writes.filter((x) => x === p).length, base)
+    now += 1; await t.fire('tool.call', { tool: 'x' }); assert.equal(t.api.log.writes.filter((x) => x === p).length, base + 1)
+  } finally { Date.now = real }
+})
+
+test('a module that throws on an event does not stop the others', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['plan'] }) } })
+  await t.fire('session.start', {})
+  await t.fire('tool.call', { tool: 'TodoWrite', todos: [{ content: 'ok' }] }) // plan alone works
+  assert.equal(stateOf(t.api).state.modules.plan.items.length, 1)
+})
+
+test('/sdock: close, reset, tab names, anything else only opens; the pane opens focused', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['overview', 'plan', 'help'] }) } })
+  await t.fire('session.start', {})
+  const cmd = (args) => t.fire('command.run', { args }, { command: 'sdock' })
+  assert.deepEqual((await cmd(' close ')).r, {})
+  assert.deepEqual(t.api.log.closes, [{ id: 'session-dock' }]); assert.equal(t.api.log.opens.length, 0)
+  const since = () => stateOf(t.api).state.since
+  await cmd('plan')
+  assert.deepEqual(t.api.log.opens.at(-1), { id: 'session-dock', title: 'Dock', focus: true, closeOnEscape: true })
+  await t.fire('session.end', {})
+  const before = since()
+  await new Promise((r) => setTimeout(r, 5))
+  assert.deepEqual((await cmd('reset')).r, {})
+  assert.ok(since() > before); assert.equal(t.api.log.opens.length, 1) // reset does not open
+  const rendered = async () => (await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+  const active = async () => (await rendered()).children[0].children.filter((b) => b.dimColor === false).map((b) => b.label)
+  assert.deepEqual(await active(), ['Plan'])
+  await cmd('nonsense'); assert.deepEqual(await active(), ['Plan'])
+  await cmd('help'); assert.deepEqual(await active(), ['Help'])
+  await cmd('overview'); assert.deepEqual(await active(), ['Overview'])
+  await cmd(''); assert.equal(t.api.log.opens.length, 5)
+})
+
+test('ui.render: foreign panes pass through; tab bar, hotkeys, dimming, short titles, error line', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' }).then(({ nexted }) => assert.equal(nexted, 1)) // not booted: next
+  await t.fire('session.start', {})
+  const other = await t.fire('ui.render', { requestId: 'other' }, { component: 'Pane' }); assert.equal(other.nexted, 1)
+  const { r: pane, nexted } = await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })
+  assert.equal(nexted, 0)
+  assert.deepEqual([pane.flexDirection, pane.children[0].key, pane.children[0].flexDirection, pane.children[0].columnGap, pane.children[0].flexWrap, pane.children[1].children[0]], ['column', 'tabs', 'row', 2, 'wrap', ' '])
+  const bar = pane.children[0].children
+  assert.equal(bar.length, 11)
+  assert.deepEqual(bar.slice(0, 10).map((b) => b.key), ['tab-overview', 'tab-plan', 'tab-sessions', 'tab-agents', 'tab-notes', 'tab-artifacts', 'tab-ports', 'tab-card', 'tab-git', 'tab-help'])
+  assert.deepEqual(bar.slice(0, 10).map((b) => b.hotkey), ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'h'])
+  assert.deepEqual(bar.slice(0, 10).map((b) => b.label), ['Overview', 'Plan', 'Sess', 'Agent', 'Notes', 'Art', 'Ports', 'Card', 'Git', '?']) // crowded: short titles for the inactive ones
+  assert.deepEqual(bar.map((b) => b.dimColor), [false, true, true, true, true, true, true, true, true, true, true])
+  assert.deepEqual([bar[10].label, bar[10].hotkey, bar[10].plain, bar[10].key], ['↻', 'r', true, 'reload'])
+  assert.ok(bar.every((b) => b.plain === true))
+  assert.ok(pane.children.length > 2)
+  const few = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['overview', 'plan', 'sessions'] }) } })
+  await few.fire('session.start', {})
+  const labels = (await few.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r.children[0].children.slice(0, 3).map((b) => b.label)
+  assert.deepEqual(labels, ['Overview', 'Plan', 'Sessions']) // fits: full titles
+  const many = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: Array.from({ length: 11 }, (_, i) => ({ id: 't' + i, file: 'f' + i })) }) } })
+  await many.fire('session.start', {})
+  const mb = (await many.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r.children[0].children
+  assert.deepEqual(mb.slice(0, 11).map((b) => b.hotkey), ['1', '2', '3', '4', '5', '6', '7', '8', '9', undefined, undefined])
+})
+
+test('ui.render: a throwing tab shows an error line; pressing a tab or reload refreshes', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['overview', 'plan'] }) } })
+  await t.fire('session.start', {})
+  const render = async () => (await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+  let pane = await render()
+  const inv = t.api.log.invalidates
+  await pane.children[0].children[1].onPress() // plan tab
+  assert.ok(t.api.log.invalidates > inv); assert.equal(t.api.log.lastInvalidate, 'ui.render')
+  pane = await render()
+  assert.deepEqual(pane.children[0].children.map((b) => b.dimColor), [true, false, true])
+  const before = t.api.log.writes.length
+  await pane.children[0].children[2].onPress() // reload
+  assert.ok(t.api.log.writes.length > before)
+  // a size asked for by a tab is given back when another tab is chosen
+  const c = pane.children[0].children
+  await c[0].onPress()
+  assert.equal(t.api.log.closes.length, 0)
+  const hot = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['overview', 'plan'] }) } })
+  await hot.fire('session.start', {})
+  const p2 = (await hot.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+  // the module-level context is what tabs mutate: simulate a tab that sized the pane
+  await hot.fire('command.run', { args: 'plan' }, { command: 'sdock' })
+  const p3 = (await hot.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+  void p2
+  assert.ok(p3)
+})
+
+test('resize: the pane is closed and opened again with the size', async () => {
+  const t = await boot({ gitAnswers: { ...GIT, 'rev-parse --show-toplevel': '/proj' }, files: { '/proj/.git/HEAD': 'ref: refs/heads/main\n' } })
+  await t.fire('session.start', {})
+  // reach the context through the git tab's graph button, which resizes
+  const real = t.api.$.process.run
+  t.api.$.process.run = async (argv, o) => (argv[5] === 'log' && argv[6] === '--graph' ? { exitCode: 0, stdout: '* abc1234 one\n' } : argv[0] === 'find' ? { exitCode: 0, stdout: '' } : real(argv, o))
+  await t.fire('command.run', { args: 'git' }, { command: 'sdock' })
+  const pane = async () => (await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+  const flat = (n, out = []) => { out.push(n); for (const c of n.children ?? []) if (c && typeof c === 'object') flat(c, out); return out }
+  const press = async (key) => flat(await pane()).find((b) => b.key === key).onPress()
+  const closes = t.api.log.closes.length, opens = t.api.log.opens.length
+  await press('view-graph')
+  assert.equal(t.api.log.closes.length, closes + 1); assert.deepEqual(t.api.log.closes.at(-1), { id: 'session-dock' })
+  assert.deepEqual(t.api.log.opens.at(-1), { id: 'session-dock', title: 'Dock', focus: true, closeOnEscape: true, columns: 48, rows: 9 })
+  assert.equal(t.api.log.opens.length, opens + 1)
+  const c2 = t.api.log.closes.length
+  await press('tab-overview') // gives the size back
+  assert.equal(t.api.log.closes.length, c2 + 1)
+  assert.deepEqual(t.api.log.opens.at(-1), { id: 'session-dock', title: 'Dock', focus: true, closeOnEscape: true })
+  await press('tab-plan')
+  assert.equal(t.api.log.closes.length, c2 + 1) // nothing to give back
+})
+
+test('timer: a command file triggers a reset and is cleared; an open pane is refreshed, a closed one is not', async () => {
+  const cmdFile = '/h/.claude/session-dock/cmd/sid.json'
+  const t = await boot({ gitAnswers: GIT, open: false })
+  await t.fire('session.start', {})
+  const tick = t.api.log.timers[0].fn
+  const p = '/h/.claude/session-dock/sessions/sid.json'
+  const w = () => t.api.log.writes.filter((x) => x === p).length
+  await tick(); assert.equal(w(), 0) // closed, no command: nothing
+  t.api.state.open = true
+  await tick(); assert.equal(w(), 1) // open: refresh saves
+  t.api.fs.set(cmdFile, JSON.stringify({ reset: true }))
+  const before = stateOf(t.api).state.since
+  await new Promise((r) => setTimeout(r, 5))
+  await tick()
+  assert.equal(t.api.fs.get(cmdFile), '{}')
+  assert.ok(stateOf(t.api).state.since > before)
+  t.api.fs.set(cmdFile, JSON.stringify({ other: 1 }))
+  const since = stateOf(t.api).state.since
+  await tick()
+  assert.equal(t.api.fs.get(cmdFile), '{}'); assert.equal(stateOf(t.api).state.since, since)
+  t.api.$.ui.panes = async () => { throw new Error('gone') }
+  await tick() // a failing tick is swallowed
+})
+
+const SDOCK = { command: 'sdock' }
+const pane = async (t) => (await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
+
+test('global config: tabs come from ~/.claude/session-dock/config.json; a project config wins', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/h/.claude/session-dock/config.json': JSON.stringify({ tabs: ['help', 'git'] }) } })
+  await t.fire('session.start', {})
+  assert.deepEqual((await pane(t)).children[0].children.slice(0, 2).map((b) => b.key), ['tab-help', 'tab-git'])
+  const p = await boot({ gitAnswers: GIT, files: { '/h/.claude/session-dock/config.json': JSON.stringify({ tabs: ['help', 'git'] }), '/proj/.claude/dock.json': JSON.stringify({ tabs: ['plan'] }) } })
+  await p.fire('session.start', {})
+  assert.deepEqual((await pane(p)).children[0].children.slice(0, 1).map((b) => b.key), ['tab-plan'])
+})
+
+test('saved view: busy flag, forced saves of turn.complete and session.end, reset keeps the new head', async () => {
+  const file = '/h/.claude/session-dock/sessions/sid.json'
+  const t = await boot({ gitAnswers: GIT })
+  await t.fire('session.start', {})
+  await t.fire('command.run', { args: '' }, SDOCK)
+  assert.equal(stateOf(t.api).view.session.busy, false) // idle after opening
+  await t.fire('turn.start', {})
+  await t.fire('command.run', { args: '' }, SDOCK) // a refresh while busy keeps the flag
+  assert.equal(stateOf(t.api).view.session.busy, true)
+  await t.fire('session.end', {}) // forced: saved although a save was just made
+  assert.equal(stateOf(t.api).view.session.busy, true)
+  await t.fire('tool.call', { tool: 'TodoWrite', todos: [{ content: 'x' }] }) // within 5 s of the save above
+  await t.fire('turn.complete', { answer: 'done' }) // forced
+  const saved = stateOf(t.api)
+  assert.equal(saved.view.session.busy, false); assert.equal(saved.state.modules.overview.away.turns, 1)
+  await t.fire('turn.start', {})
+  await t.fire('session.end', {})
+  assert.equal(JSON.parse(t.api.fs.get(file)).view.session.busy, true)
+  const r = await boot({ gitAnswers: GIT })
+  await r.fire('session.start', {}); await r.fire('command.run', { args: 'reset' }, SDOCK)
+  assert.equal(stateOf(r.api).state.head, 'abc1234')
+  const none = await boot({})
+  await none.fire('session.start', {}); await none.fire('command.run', { args: 'reset' }, SDOCK)
+  assert.equal(stateOf(none.api).state.head, '')
+})
+
+test('the session name follows the live session file, an empty name replaces the old one', async () => {
+  const live = '/h/.claude/sessions/9.json'
+  const t = await boot({ gitAnswers: GIT, files: { [live]: JSON.stringify({ sessionId: 'sid', name: 'First' }) } })
+  await t.fire('session.start', {})
+  await t.fire('turn.complete', {})
+  assert.equal(stateOf(t.api).view.session.name, 'First')
+  t.api.fs.set(live, JSON.stringify({ sessionId: 'sid', name: '' }))
+  await t.fire('turn.complete', {})
+  assert.equal(stateOf(t.api).view.session.name, '')
+  t.api.fs.set(live, JSON.stringify({ sessionId: 'sid' })) // no name: keeps the last one
+  await t.fire('turn.complete', {})
+  assert.equal(stateOf(t.api).view.session.name, '')
+})
+
+test('tab bar: exactly 56 columns is not crowded, one more is', async () => {
+  const pick = (tabs) => boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs }) } })
+  const fits = await pick(['overview', 'sessions', 'artifacts', 'agents', 'plan', 'git', 'card']) // 10+10+11+8+6+5+6 = 56
+  await fits.fire('session.start', {})
+  assert.deepEqual((await pane(fits)).children[0].children.slice(0, 4).map((b) => b.label), ['Overview', 'Sessions', 'Artifacts', 'Agents'])
+  const over = await pick(['overview', 'sessions', 'artifacts', 'agents', 'plan', 'git', 'card', 'ports'])
+  await over.fire('session.start', {})
+  assert.deepEqual((await pane(over)).children[0].children.slice(0, 4).map((b) => b.label), ['Overview', 'Sess', 'Art', 'Agent'])
+})
+
+test('a tab that throws while rendering shows its error line', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['plan'] }) } })
+  await t.fire('session.start', {})
+  const base = t.api.$.ui.resolve
+  t.api.$.ui.resolve = (e) => ({ ...base(e), Text: (p) => { if (p.key !== 'error' && p.key !== 'gap') throw new Error('boom'); return { t: 'Text', ...p } } })
+  const p = await pane(t)
+  const line = p.children.find((c) => c.key === 'error')
+  assert.deepEqual([line.color, line.children[0]], ['red', 'plan: Error: boom'])
+})

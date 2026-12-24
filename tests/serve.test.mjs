@@ -17,7 +17,11 @@ before(async () => {
   child = spawn(process.execPath, [BIN, 'serve', proj], {
     env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
   })
-  await new Promise((resolve) => child.stdout.once('data', resolve))
+  await new Promise((resolve, reject) => { // a server that never listens fails the run instead of hanging it
+    child.stdout.once('data', resolve)
+    child.once('exit', () => reject(new Error('server exited before it listened')))
+    setTimeout(() => reject(new Error('server did not start')), 8000).unref()
+  })
 })
 after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(proj, { recursive: true, force: true }) })
 

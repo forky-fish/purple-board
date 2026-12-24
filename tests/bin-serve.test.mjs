@@ -1,0 +1,160 @@
+// bin/session-dock `serve`: the browser views' JSON endpoints, notes, artifacts and reset (mutation round H1).
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { BIN, ROOT, tmp, freePort, request } from './helpers.mjs'
+
+const NOW = () => Date.now()
+const servers = []
+after(() => { for (const s of servers) s.kill() })
+
+async function start({ records = [], live = [], card } = {}) {
+  const base = tmp('sdock-srv-')
+  const home = path.join(base, '.claude', 'session-dock'), proj = path.join(base, 'proj')
+  fs.mkdirSync(path.join(home, 'sessions'), { recursive: true }); fs.mkdirSync(path.join(base, '.claude', 'sessions'), { recursive: true }); fs.mkdirSync(path.join(proj, '.claude'), { recursive: true })
+  if (card !== undefined) fs.writeFileSync(path.join(proj, '.claude', 'dock.md'), card)
+  const rec = (r) => ({ v: 2, updatedAt: NOW(), state: {}, ...r, view: { usage: {}, git: {}, commits: [], ...r.view, session: { cwd: proj, ...r.view?.session } } })
+  for (const r of records) { const full = rec(typeof r === 'function' ? r(proj) : r); fs.writeFileSync(path.join(home, 'sessions', full.view.session.id + '.json'), JSON.stringify(full)) }
+  live.forEach((l, i) => fs.writeFileSync(path.join(base, '.claude', 'sessions', i + '.json'), typeof l === 'string' ? l : JSON.stringify(l)))
+  const port = await freePort()
+  const child = spawn(process.execPath, [BIN, 'serve', proj], { env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] })
+  servers.push(child)
+  const banner = await new Promise((resolve) => { child.stdout.once('data', (d) => resolve(String(d))) })
+  const json = { host: `127.0.0.1:${port}`, 'content-type': 'application/json' }
+  const get = (url) => request(port, 'GET', url, { host: json.host })
+  const post = (url, body) => request(port, 'POST', url, json, JSON.stringify(body))
+  return { base, home, proj, port, child, banner, get, post, parse: async (url) => JSON.parse((await get(url)).body), stop: () => { child.kill(); fs.rmSync(base, { recursive: true, force: true }) } }
+}
+
+test('serve: banner, the page, unknown paths, query strings', async () => {
+  const s = await start()
+  assert.equal(s.banner, `session-dock: http://127.0.0.1:${s.port} (${s.proj})\n`)
+  const page = await s.get('/')
+  assert.equal(page.status, 200); assert.equal(page.body, fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8'))
+  assert.equal((await s.get('/?x=1')).status, 200)
+  assert.equal((await s.get('/nope')).status, 404)
+  assert.equal((await s.get('/state?x=1')).status, 200)
+  s.stop()
+})
+
+test('serve /state: empty without a session; the record plus the card with one', async () => {
+  const none = await start({ card: 'my card' })
+  assert.deepEqual(await none.parse('/state'), {})
+  none.stop()
+  const s = await start({ card: 'my card', records: [{ view: { session: { id: 's1', name: 'Named' } }, updatedAt: 1234567890000 }] })
+  const state = await s.parse('/state')
+  assert.deepEqual([state.card, state.v, state.updatedAt, state.view.session.name], ['my card', 2, 1234567890000, 'Named'])
+  const withoutCard = await start({ records: [{ view: { session: { id: 's1' } } }] })
+  assert.equal((await withoutCard.parse('/state')).card, '')
+  const r = await s.get('/state')
+  assert.equal(r.status, 200)
+  s.stop(); withoutCard.stop()
+})
+
+test('serve /sessions: rows joined with live files, order, names and models; current id', async () => {
+  const now = NOW()
+  const s = await start({
+    records: [
+      { view: { session: { id: 'busy1', name: 'rec name', model: 'claude-sonnet-4-5-20250929' }, usage: { contextPercent: 40 }, git: { branch: 'dev' } }, updatedAt: now - 5000 },
+      { view: { session: { id: 'idle1', name: 'Idle', model: 'claude-opus-4-1' } }, updatedAt: now - 1000 },
+      { view: { session: { id: 'gone1abcdefgh', model: 'Fable 5.2', cwd: '/x/y/proj-z' } }, updatedAt: now - 2000 },
+      { view: { session: { id: 'odd1', model: 'strange', cwd: '' } }, updatedAt: now - 3000 },
+      { view: { session: { id: 'old1' } }, updatedAt: now - 25 * 3600 * 1000 },
+    ],
+    live: [{ sessionId: 'busy1', status: 'busy', name: 'Live name', updatedAt: now + 5000 }, { sessionId: 'idle1', status: 'idle' }, { sessionId: 'odd1', status: 'weird' }, '{bad', { status: 'busy' }],
+  })
+  const { rows, current } = await s.parse('/sessions')
+  assert.deepEqual(rows.map((r) => [r.id, r.status]), [['busy1', 'busy'], ['idle1', 'idle'], ['odd1', 'idle'], ['gone1abcdefgh', 'gone']])
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]))
+  assert.equal(by.busy1.name, 'Live name'); assert.equal(by.idle1.name, 'Idle'); assert.equal(by.gone1abcdefgh.name, 'gone1abc')
+  assert.deepEqual([by.busy1.model, by.idle1.model, by.gone1abcdefgh.model, by.odd1.model], ['sonnet 4.5', 'opus 4.1', 'fable 5.2', ''])
+  assert.deepEqual([by.busy1.context, by.busy1.branch, by.gone1abcdefgh.project, by.odd1.project], [40, 'dev', 'proj-z', ''])
+  assert.equal(by.busy1.updatedAt, now + 5000); assert.ok(rows.every((r) => r.id !== 'old1'))
+  assert.equal(current, 'idle1') // the newest record of the project folder
+  s.stop()
+})
+
+const noteFile = (s, scope) => path.join(s.home, 'notes', scope === 'global' ? 'global.md' : path.join('projects', s.proj.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) + '.md'))
+
+test('serve /notes: add, toggle, delete with the shown text; wrong text or index changes nothing', async () => {
+  const s = await start()
+  assert.deepEqual(await s.parse('/notes'), { project: [], global: [] })
+  let r = await s.post('/notes', { op: 'add', scope: 'global', text: '  first \n  note  ' })
+  assert.equal(r.status, 200); assert.deepEqual(JSON.parse(r.body), { project: [], global: [{ index: 0, done: false, text: 'first note' }] })
+  await s.post('/notes', { op: 'add', text: 'proj note' }) // scope defaults to project
+  await s.post('/notes', { op: 'add', scope: 'other', text: 'also project' })
+  assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), '- [ ] proj note\n- [ ] also project\n')
+  assert.equal(fs.readFileSync(noteFile(s, 'global'), 'utf8'), '- [ ] first note\n')
+  await s.post('/notes', { op: 'add', scope: 'global', text: 'x'.repeat(600) })
+  assert.equal((await s.parse('/notes')).global[1].text.length, 500)
+  for (const bad of [{ op: 'add', text: '' }, { op: 'add', text: '   ' }, { op: 'add' }, { op: 'toggle', index: 0, text: 'wrong' }, { op: 'toggle', index: 9, text: 'proj note' }, { op: 'delete', index: 0, text: 'wrong' }, { op: 'nonsense', index: 0, text: 'proj note' }, { op: 'toggle', index: 0 }]) {
+    const before = fs.readFileSync(noteFile(s, 'project'), 'utf8')
+    assert.equal((await s.post('/notes', bad)).status, 200)
+    assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), before, JSON.stringify(bad))
+  }
+  await s.post('/notes', { op: 'toggle', index: 1, text: 'also project' })
+  assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), '- [ ] proj note\n- [x] also project\n')
+  assert.deepEqual((await s.parse('/notes')).project, [{ index: 0, done: false, text: 'proj note' }, { index: 1, done: true, text: 'also project' }])
+  await s.post('/notes', { op: 'toggle', index: 1, text: 'also project' })
+  assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), '- [ ] proj note\n- [ ] also project\n')
+  await s.post('/notes', { op: 'delete', index: 0, text: 'proj note' })
+  assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), '- [ ] also project\n')
+  await s.post('/notes', { op: 'delete', scope: 'global', index: 0, text: 'first note' })
+  assert.equal((await s.parse('/notes')).global.length, 1)
+  fs.writeFileSync(noteFile(s, 'project'), '# Heading\n- [ ] kept\n\ntext line\n- [X] upper\n')
+  assert.deepEqual((await s.parse('/notes')).project, [{ index: 1, done: false, text: 'kept' }, { index: 4, done: true, text: 'upper' }])
+  await s.post('/notes', { op: 'delete', index: 1, text: 'kept' })
+  assert.equal(fs.readFileSync(noteFile(s, 'project'), 'utf8'), '# Heading\n\ntext line\n- [X] upper\n')
+  const garbage = await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, '{not json')
+  assert.equal(garbage.status, 200)
+  const get = await request(s.port, 'GET', '/notes?x=1', { host: `127.0.0.1:${s.port}` })
+  assert.equal(get.status, 200)
+  s.stop()
+})
+
+test('serve /artifacts and /artifact-file: only files some session recorded, HTML only, sandboxed', async () => {
+  const dirs = tmp('sdock-art-')
+  const page = path.join(dirs, 'page.html'), other = path.join(dirs, 'other.html'), note = path.join(dirs, 'note.txt'), missing = path.join(dirs, 'gone.html')
+  for (const f of [page, other, note]) fs.writeFileSync(f, '<h1>' + path.basename(f) + '</h1>')
+  const items = [{ url: 'https://claude.ai/artifact/a', title: 'A', file_path: page }, { url: 'https://claude.ai/artifact/b', title: 'B', file_path: note }, { url: 'https://claude.ai/artifact/c', title: 'C', file_path: missing }, { url: 'https://claude.ai/artifact/d', title: 'D' }]
+  const s = await start({ records: [{ view: { session: { id: 'a1' } }, state: { modules: { artifacts: { items } } } }, { view: { session: { id: 'a2', cwd: '/elsewhere' } }, state: { modules: { artifacts: { items: [{ file_path: other }] } } } }] })
+  const got = (await s.parse('/artifacts')).items
+  assert.deepEqual(got.map((i) => [i.title, i.html]), [['A', true], ['B', false], ['C', false], ['D', false]])
+  const file = (p) => s.get('/artifact-file?path=' + encodeURIComponent(p))
+  const ok = await file(page)
+  assert.equal(ok.status, 200); assert.equal(ok.body, '<h1>page.html</h1>')
+  assert.equal((await file(other)).status, 200) // recorded by another session
+  for (const bad of [note, missing, path.join(dirs, 'unrecorded.html'), 'page.html', '', '/etc/passwd']) assert.equal((await file(bad)).status, 404, bad)
+  assert.equal((await s.get('/artifact-file')).status, 404)
+  const raw = await new Promise((resolve) => { import('node:http').then(({ default: http }) => http.get({ host: '127.0.0.1', port: s.port, path: '/artifact-file?path=' + encodeURIComponent(page), headers: { host: `127.0.0.1:${s.port}` } }, (res) => { res.resume(); resolve(res.headers) })) })
+  assert.deepEqual([raw['content-type'], raw['content-security-policy'], raw['cache-control']], ['text/html; charset=utf-8', 'sandbox allow-scripts', 'no-store'])
+  const none = await start()
+  assert.deepEqual(await none.parse('/artifacts'), { items: [] })
+  assert.equal((await none.get('/artifact-file?path=' + encodeURIComponent(page))).status, 404)
+  s.stop(); none.stop(); fs.rmSync(dirs, { recursive: true, force: true })
+})
+
+test('serve /reset: asks the plugin through a command file; 404 without a session; JSON replies are not cached', async () => {
+  const none = await start()
+  assert.equal((await none.post('/reset', {})).status, 404)
+  assert.equal(fs.existsSync(path.join(none.home, 'cmd')), false)
+  const s = await start({ records: [{ view: { session: { id: 'sess-9' } } }] })
+  const r = await s.post('/reset', {})
+  assert.equal(r.status, 204)
+  const cmd = JSON.parse(fs.readFileSync(path.join(s.home, 'cmd', 'sess-9.json'), 'utf8'))
+  assert.ok(Math.abs(cmd.reset - NOW()) < 10000)
+  assert.equal((await s.get('/reset')).status, 404) // only POST
+  const head = await new Promise((resolve) => { import('node:http').then(({ default: http }) => http.get({ host: '127.0.0.1', port: s.port, path: '/state', headers: { host: `127.0.0.1:${s.port}` } }, (res) => { res.resume(); resolve(res.headers) })) })
+  assert.deepEqual([head['content-type'], head['cache-control']], ['application/json', 'no-store'])
+  s.stop(); none.stop()
+})
+
+test('serve: an oversized body is cut off and the notes stay untouched', async () => {
+  const s = await start()
+  const big = JSON.stringify({ op: 'add', text: 'y'.repeat(30000) })
+  await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, big).catch(() => {})
+  assert.equal(fs.existsSync(noteFile(s, 'project')), false)
+  s.stop()
+})

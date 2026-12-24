@@ -13,8 +13,9 @@ and project folder; they never touch `~/.claude/session-dock`.
 the orchestrator's `docs/mutation-contract.md` (baseline first, neutral control, killed/survived/timeout/invalid).
 Survivors that no test should kill go into `docs/survivors.json`; `tests/survivors.test.mjs` fails on a stale line.
 Never mutate code that sends signals or deletes (none exists in this repository today).
-Round H1 (2026-12-24), kill rate of the first census: util.js 0 -> 98 %, plan.js 0 -> 100 %. Still at 0 %: agents, artifacts,
-command, help, notes, overview, ports, sessions; git.js 6 %, register.js 14 %, bin/session-dock 36 %, file.js 63 %.
+Round H1 (2026-12-24), kill rate (census before -> after): util 0 -> 98 %, plan 0 -> 100 %, notes 0 -> 100 % (PR #8);
+overview, agents, command, help, ports, sessions, artifacts 0 -> 100 % (round 2). Still low: git.js 6 %, register.js 14 %,
+bin/session-dock 36 %, file.js 63 % (all sampled at 150 mutants; run `--jobs 8`, about 2 min per file locally).
 
 ## Resume
 

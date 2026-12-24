@@ -1,0 +1,141 @@
+// hooks/lib/util.js: pure helpers behind every module (mutation round H1).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { ROOT } from './helpers.mjs'
+
+const u = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
+
+test('clip: cuts only above the limit and says so', () => {
+  const exact = 'x'.repeat(u.MAX_CHARS)
+  assert.equal(u.clip(exact), exact)
+  const over = u.clip('x'.repeat(u.MAX_CHARS + 1))
+  assert.equal(over, 'x'.repeat(u.MAX_CHARS) + '\n\n… (cut off)')
+  assert.equal(u.MAX_CHARS, 9500)
+})
+
+test('level: thresholds 65 and 85 are inclusive', () => {
+  assert.deepEqual([0, 64, 65, 84, 85, 100].map(u.level), ['green', 'green', 'yellow', 'yellow', 'red', 'red'])
+  assert.deepEqual([u.WARN, u.ALARM], [65, 85])
+})
+
+test('sparkline: needs two values, maps 0..100 to eight steps, clamps', () => {
+  assert.equal(u.sparkline([]), '')
+  assert.equal(u.sparkline([50]), '')
+  assert.equal(u.sparkline([0, 12, 13, 50, 99, 100]), '▁▁▂▅██')
+  assert.equal(u.sparkline([-20, 250]), '▁█')
+  assert.equal(u.sparkline([0, 100]).length, 2)
+})
+
+test('limitLabel: known kinds, others cut to 7 characters', () => {
+  assert.equal(u.limitLabel('five_hour'), '5h')
+  assert.equal(u.limitLabel('seven_day'), '7d')
+  assert.equal(u.limitLabel('seven_day_opus'), 'seven_d')
+  assert.equal(u.limitLabel('abcdefg'), 'abcdefg')
+  assert.equal(u.limitLabel(12345678), '1234567')
+})
+
+test('ago: minutes, hours with one decimal, days from 48 h', () => {
+  const min = 60000
+  assert.equal(u.ago(0), 'just now')
+  assert.equal(u.ago(29 * 1000), 'just now')
+  assert.equal(u.ago(31 * 1000), '1 min ago')
+  assert.equal(u.ago(59 * min), '59 min ago')
+  assert.equal(u.ago(60 * min), '1 h ago')
+  assert.equal(u.ago(90 * min), '1.5 h ago')
+  assert.equal(u.ago(47 * 60 * min), '47 h ago')
+  assert.equal(u.ago(48 * 60 * min), '2 d ago')
+  assert.equal(u.ago(72 * 60 * min), '3 d ago')
+})
+
+test('plural: only exactly one is singular', () => {
+  assert.equal(u.plural(0, 'file'), '0 files')
+  assert.equal(u.plural(1, 'file'), '1 file')
+  assert.equal(u.plural(2, 'file'), '2 files')
+})
+
+// A fake element factory that keeps what it was given.
+const el = { Box: (p) => ({ t: 'Box', ...p }), Text: (p) => ({ t: 'Text', ...p }) }
+
+test('meter: label, coloured bar, percent; clamps and rounds', () => {
+  const m = u.meter(el, 'k', 'cpu', 50, 10)
+  assert.equal(m.key, 'k')
+  assert.equal(m.flexDirection, 'row')
+  assert.equal(m.columnGap, 1)
+  const [label, bar, rest, pct] = m.children
+  assert.equal(label.children[0], 'cpu     ')
+  assert.equal(label.dimColor, true)
+  assert.equal(bar.children[0], '█'.repeat(5))
+  assert.equal(bar.color, 'green')
+  assert.equal(rest.children[0], '░'.repeat(5))
+  assert.equal(rest.dimColor, true)
+  assert.equal(pct.children[0], ' 50%')
+  const full = u.meter(el, 'k', 'x', 250).children
+  assert.equal(full[1].children[0], '█'.repeat(20))
+  assert.equal(full[1].color, 'red')
+  assert.equal(full[2].children[0], '')
+  assert.equal(full[3].children[0], '100%')
+  const neg = u.meter(el, 'k', 'x', -5).children
+  assert.equal(neg[1].children[0], '')
+  assert.equal(neg[3].children[0], '  0%')
+  assert.equal(u.meter(el, 'k', 'x', undefined).children[3].children[0], '  0%')
+  assert.equal(u.meter(el, 'k', 'x', 66.6).children[3].children[0], ' 67%')
+  assert.equal(u.meter(el, 'k', 'x', 70).children[1].color, 'yellow')
+  assert.equal(u.meter(el, 'k', 'x', 70).children[1].children[0].length, 14) // default width 20
+})
+
+test('heading and spacer', () => {
+  assert.deepEqual(u.heading(el, 'h', 'Title'), { t: 'Text', key: 'h', bold: true, color: 'magenta', children: ['Title'] })
+  assert.deepEqual(u.spacer(el, 's'), { t: 'Text', key: 's', children: [' '] })
+})
+
+test('shortModel: family, major, minor; dates are not minors', () => {
+  assert.equal(u.shortModel('claude-sonnet-4-5-20250929'), 'sonnet 4.5')
+  assert.equal(u.shortModel('claude-opus-4-1'), 'opus 4.1')
+  assert.equal(u.shortModel('claude-opus-4'), 'opus 4')
+  assert.equal(u.shortModel('claude-haiku-5-5'), 'haiku 5.5')
+  assert.equal(u.shortModel('Fable 5.2'), 'fable 5.2')
+  assert.equal(u.shortModel('SONNET'), 'sonnet')
+  assert.equal(u.shortModel('some-other-model-name'), 'some-other-m')
+  assert.equal(u.shortModel(undefined), '')
+  assert.equal(u.shortModel(null), '')
+})
+
+test('basename: last segment, trailing slashes ignored', () => {
+  assert.equal(u.basename('/a/b/c'), 'c')
+  assert.equal(u.basename('/a/b/c///'), 'c')
+  assert.equal(u.basename('c'), 'c')
+  assert.equal(u.basename('/'), '')
+  assert.equal(u.basename(undefined), '')
+})
+
+test('firstLine: skips fences, rules and empty lines; strips Markdown markers', () => {
+  assert.equal(u.firstLine(''), '')
+  assert.equal(u.firstLine(undefined), '')
+  assert.equal(u.firstLine('# Title'), 'Title')
+  assert.equal(u.firstLine('###### Six'), 'Six')
+  assert.equal(u.firstLine('> quoted'), 'quoted')
+  assert.equal(u.firstLine('- [ ] todo item'), 'todo item')
+  assert.equal(u.firstLine('* [x] done item'), 'done item')
+  assert.equal(u.firstLine('+ plus'), 'plus')
+  assert.equal(u.firstLine('12. numbered'), 'numbered')
+  assert.equal(u.firstLine('3) paren'), 'paren')
+  assert.equal(u.firstLine('see [the docs](http://x/y) and ![img](a.png)'), 'see the docs and img')
+  assert.equal(u.firstLine('**bold** _it_ `code` ~~gone~~'), 'bold it code gone')
+  assert.equal(u.firstLine('a   b\t c'), 'a b c')
+  assert.equal(u.firstLine('```\nhidden\n```\nshown'), 'shown')
+  assert.equal(u.firstLine('~~~\nhidden\n~~~\nshown'), 'shown')
+  assert.equal(u.firstLine('   ```js\nhidden\n   ```\nshown'), 'shown')
+  assert.equal(u.firstLine('---\n===\n___\n|:-|\n- - -\nreal'), 'real')
+  assert.equal(u.firstLine('\n\n   \nreal'), 'real')
+  assert.equal(u.firstLine('```\nnever closed'), '')
+  assert.equal(u.firstLine('x'.repeat(95)), 'x'.repeat(89) + '…')
+  assert.equal(u.firstLine('x'.repeat(90)), 'x'.repeat(90))
+  assert.equal(u.firstLine('x'.repeat(20), 10), 'x'.repeat(9) + '…')
+})
+
+test('clock: local HH:MM with zero padding', () => {
+  assert.equal(u.clock(new Date(2026, 0, 2, 3, 4).getTime()), '03:04')
+  assert.equal(u.clock(new Date(2026, 0, 2, 23, 59).getTime()), '23:59')
+  assert.equal(u.clock(new Date(2026, 0, 2, 10, 10).getTime()), '10:10')
+})

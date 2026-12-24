@@ -7,6 +7,15 @@ Short resume block for agents working in this repository. Keep it to a few lines
 `node --test tests/*.test.mjs` (Node 18+, no dependencies). Tests use a throwaway `SESSION_DOCK_HOME`
 and project folder; they never touch `~/.claude/session-dock`.
 
+## Mutation
+
+`node scripts/mutate.mjs <file> [--jobs 8] [--negate|--extra] [--list]` mutates a scratch copy (never the checkout), per
+the orchestrator's `docs/mutation-contract.md` (baseline first, neutral control, killed/survived/timeout/invalid).
+Survivors that no test should kill go into `docs/survivors.json`; `tests/survivors.test.mjs` fails on a stale line.
+Never mutate code that sends signals or deletes (none exists in this repository today).
+Round H1 (2026-12-24), kill rate of the first census: util.js 0 -> 98 %, plan.js 0 -> 100 %. Still at 0 %: agents, artifacts,
+command, help, notes, overview, ports, sessions; git.js 6 %, register.js 14 %, bin/session-dock 36 %, file.js 63 %.
+
 ## Resume
 
 Audit lines G-pb-2 to G-pb-6 (FR4-gaps, purple-orchestrator `docs/audits/FR4-gaps-2026-12.md`), one PR each

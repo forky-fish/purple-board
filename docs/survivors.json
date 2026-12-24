@@ -1,0 +1,10 @@
+[
+  {
+    "file": "hooks/lib/util.js",
+    "line": "const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))",
+    "operator": "?? -> ||",
+    "class": "equivalent",
+    "evidence": "read",
+    "reason": "0, '' and undefined give 0 either way; only NaN differs, and a NaN percent would render 'NaN%' in the unmutated code, which no test should pin."
+  }
+]

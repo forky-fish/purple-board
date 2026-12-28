@@ -42,7 +42,8 @@ test('bin/session-dock names the files like the plugin', () => {
   const code = fs.readFileSync(BIN, 'utf8').match(/^const slug = [\s\S]*?^const notesFile = .*$/m)
   assert.ok(code, 'the functions are not where this test looks for them')
   const notesFile = new Function('path', 'HOME_DIR', code[0] + '; return notesFile')(path, '/D')
-  const roots = ['/', '/h/my_app', '/h/my-app/', '/h/é 😀', '/x/' + 'y'.repeat(90), ...Array.from({ length: 200 }, (_, i) => '/p/' + i)]
+  const roots = ['/', '/h/my_app', '/h/my-app/', '/h/é 😀', '/p/368', '/x/' + 'y'.repeat(90), ...Array.from({ length: 200 }, (_, i) => '/p/' + i)]
+  assert.equal(path.basename(notesFile('/p/368', 'project')), 'p-368-004aa74a.md') // a hash with a leading zero
   for (const root of roots) assert.equal(notesFile(root, 'project'), notePath({ dir: '/D', root }, 'project'), root)
   assert.equal(notesFile('/h', 'global'), notePath({ dir: '/D', root: '/h' }, 'global'))
 })

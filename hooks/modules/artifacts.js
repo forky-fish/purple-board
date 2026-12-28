@@ -5,8 +5,20 @@ import { ago, basename, heading } from '../lib/util.js'
 
 const URL_RE = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/
 const URL_RE_ALL = new RegExp(URL_RE.source, 'g')
+// PBQ2-1: the url of an attached tag is transcript text (a tool result or a quoted page can hold such a tag).
+// It counts only when it is an artifact URL from the first to the last character, so no other scheme and no
+// control sequence reaches the link. Without the `m` flag `$` does not match before a line end.
+const ATTACHED_URL_RE = new RegExp('^(?:' + URL_RE.source + ')$')
 const ATTACHED_RE = /<artifact-attached url="([^"]+)" title="([^"]*)"/g
+const BREAKS = /[\t\n\v\f\r]+/g // a tab or line break inside a title separates two words
+const CONTROL = /[\x00-\x1f\x7f-\x9f]/g // C0, DEL and C1
 const MAX_ITEMS = 50
+
+// A title as one line of plain text: no control character reaches the pane's link. Used where a title is
+// stored and again where it is shown, since a session record written before this filter can hold any title.
+function plain(text) {
+  return String(text).replace(BREAKS, ' ').replace(CONTROL, '').trim()
+}
 
 function extractUrl(result, e) {
   let text = ''
@@ -34,11 +46,11 @@ export default {
     const d = ctx.data('artifacts', () => ({ items: [] }))
     const file = typeof e.file_path === 'string' ? e.file_path : ''
     const known = d.items.find((i) => i.url === url)
-    let title = known?.title || basename(file) || 'artifact'
+    let title = plain(known?.title || basename(file)) || 'artifact'
     if (file.endsWith('.html')) {
       try {
         const m = (await ctx.readFile(file)).match(/<title[^>]*>([^<]{1,200})<\/title>/i)
-        if (m) title = m[1].trim()
+        if (m) title = plain(m[1]) || title // nothing left of it: keep the title it had, else the file name
       } catch { /* file gone or unreadable: keep the basename */ }
     }
     const item = { url, title, file_path: file || known?.file_path || '', at: Date.now() }
@@ -57,7 +69,7 @@ export default {
       const texts = [m.text || '', ...(m.toolResults || []).map((r) => r.text || '')]
       for (const text of texts) {
         for (const [, url, title] of text.matchAll(ATTACHED_RE)) {
-          if (URL_RE.test(url)) found.set(url, { url, title: title || 'artifact', how: 'attached' })
+          if (ATTACHED_URL_RE.test(url)) found.set(url, { url, title: plain(title) || 'artifact', how: 'attached' })
         }
         for (const [url] of text.matchAll(URL_RE_ALL)) {
           if (!found.has(url)) found.set(url, { url, title: url.split('/').pop(), how: m.role === 'user' ? 'linked by you' : 'mentioned' })
@@ -79,7 +91,7 @@ export default {
       for (const i of items) out.push(el.Box({
         key: 'a-' + i.url, flexDirection: 'row', columnGap: 2,
         children: [
-          el.Text({ key: 'link', children: [el.Link({ href: i.url, label: i.title })] }),
+          el.Text({ key: 'link', children: [el.Link({ href: i.url, label: plain(i.title) })] }),
           el.Text({ key: 'ago', dimColor: true, children: [ago(now - i.at)] }),
         ],
       }))
@@ -90,7 +102,7 @@ export default {
       for (const i of seen) out.push(el.Box({
         key: 's-' + i.url, flexDirection: 'row', columnGap: 2,
         children: [
-          el.Text({ key: 'link', children: [el.Link({ href: i.url, label: i.title })] }),
+          el.Text({ key: 'link', children: [el.Link({ href: i.url, label: plain(i.title) })] }),
           el.Text({ key: 'how', dimColor: true, children: [i.how] }),
         ],
       }))

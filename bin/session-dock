@@ -364,7 +364,10 @@ function serve(dir) {
     }
     if (url === '/sessions') return json(200, { rows: sessionRows(), current: (readState(dir) || { view: { session: {} } }).view.session.id });
     if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(dir));
-    if (url === '/notes' && req.method === 'POST') return readBody(req, (body) => { changeNotes(dir, body); json(200, notesPayload(dir)); });
+    if (url === '/notes' && req.method === 'POST') return readBody(req, (body) => {
+      try { changeNotes(dir, body); } catch (e) { return json(500, { error: e.message }); }
+      json(200, notesPayload(dir));
+    });
     if (url === '/artifacts') return json(200, { items: artifactItems(readState(dir)).map((i) => ({ ...i, html: /\.html?$/i.test(i.file_path || '') && fs.existsSync(i.file_path || '') })) });
     if (url === '/artifact-file') {
       const file = new URLSearchParams(req.url.split('?')[1] || '').get('path');
@@ -423,7 +426,11 @@ function notesPayload(dir) {
 function readBody(req, cb) {
   let data = '';
   req.on('data', (c) => { data += c; if (data.length > 20000) req.destroy(); });
-  req.on('end', () => { try { cb(JSON.parse(data || '{}')); } catch { cb({}); } });
+  req.on('end', () => {
+    let body = null;
+    try { body = JSON.parse(data); } catch { /* not JSON: an empty request */ }
+    cb(body ?? {}); // outside the try: an error of cb is not a bad body
+  });
 }
 
 // Artifacts recorded by the plugin (state.modules.artifacts.items). Local source files are only

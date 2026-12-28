@@ -78,7 +78,8 @@ export function buildTabs(globalConfig, projectConfig) {
   for (const entry of list) {
     if (typeof entry === 'string' && Object.hasOwn(BUILTIN, entry)) tabs.push(BUILTIN[entry])
     else if (entry && typeof entry === 'object' && validId(entry.id) && !(fromProject && Object.hasOwn(BUILTIN, entry.id))) {
-      const title = String(entry.title || entry.id).slice(0, 20)
+      // a title is text or a number; anything else falls back to the id (String() of an object from JSON can throw)
+      const title = String(['string', 'number'].includes(typeof entry.title) && entry.title ? entry.title : entry.id).slice(0, 20)
       if (typeof entry.file === 'string') tabs.push(fileModule({ id: entry.id, title, file: entry.file, confine: fromProject }))
       else if (!fromProject && Array.isArray(entry.command) && entry.command.length) tabs.push(commandModule({ id: entry.id, title, command: entry.command.map(String) }))
     }

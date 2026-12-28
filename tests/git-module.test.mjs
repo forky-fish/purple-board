@@ -52,7 +52,7 @@ test('after choosing, git runs there with the helper options and the helper does
   await gitModule.load(f.ctx)
   const gits = f.calls.filter((c) => c.argv[0] === 'git' && c.cwd === f.nested)
   assert.ok(gits.length > 0, 'git ran in the chosen repository')
-  for (const c of gits) assert.deepEqual(c.argv.slice(1, 5), ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'])
+  for (const c of gits) assert.deepEqual(c.argv.slice(1, 7), ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'])
   assert.equal(fs.existsSync(f.marker), false, 'fsmonitor helper did not run')
   assert.ok(f.ctx.live('git').data.status, 'status loaded')
   fs.rmSync(f.root, { recursive: true, force: true })

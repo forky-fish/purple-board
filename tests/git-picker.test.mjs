@@ -17,7 +17,7 @@ function make({ top = null, find = '', files = {}, root = '/r', status = '## mai
     run: async (argv, _t, cwd = root) => {
       calls.push({ argv, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
-      const a = argv.slice(5)
+      const a = argv.slice(7)
       if (a[0] === 'rev-parse') return top ? { exitCode: 0, stdout: top + '\n' } : { exitCode: 128, stdout: '' }
       if (a[0] === 'status') return { exitCode: 0, stdout: status }
       if (a[0] === 'log') return ctx.logFail ? { exitCode: 128, stdout: '' } : { exitCode: 0, stdout: ctx.logOut ?? '* abc1234 one\n* bcd2345 two' }
@@ -54,7 +54,7 @@ test('discover: no top-level repository means no automatic choice; outside-root 
   await git.load(none)
   assert.deepEqual(repos(none), [['sub', 'dev', false]])
   assert.deepEqual([none.live('git').fallback, none.live('git').cwd], ['', ''])
-  assert.ok(none.calls.every((c) => c.argv[0] === 'find' || c.argv[5] === 'rev-parse'), 'no git beyond rev-parse before a choice')
+  assert.ok(none.calls.every((c) => c.argv[0] === 'find' || c.argv[7] === 'rev-parse'), 'no git beyond rev-parse before a choice')
   assert.equal(find(none, 'choose').children[0], 'Repositories found below the session folder: press o to choose one. Git runs there only after you choose.')
   assert.equal(find(none, 'choose').dimColor, true)
   assert.equal(find(none, 'pick').label, '⎇ choose repository ▾')

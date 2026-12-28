@@ -6,7 +6,7 @@ import { ROOT } from './helpers.mjs'
 
 const { default: git, parseGraphLine } = await import(path.join(ROOT, 'hooks', 'modules', 'git.js'))
 const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({ t: k, ...p })]))
-const SAFE = ['git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+const SAFE = ['git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
 
 // `answer(gitArgs, cwd, argv)` returns stdout, null for a failing command, or throws.
 function make({ answer = () => null, files = {}, find = '', root = '/r', run } = {}) {
@@ -19,8 +19,8 @@ function make({ answer = () => null, files = {}, find = '', root = '/r', run } =
     run: run ?? (async (argv, timeout, cwd = root) => {
       calls.push({ argv, timeout, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
-      assert.deepEqual(argv.slice(0, 5), SAFE)
-      const out = answer(argv.slice(5), cwd, argv)
+      assert.deepEqual(argv.slice(0, 7), SAFE)
+      const out = answer(argv.slice(7), cwd, argv)
       return out === null ? { exitCode: 128, stdout: 'x', stderr: '' } : { exitCode: 0, stdout: out + '\n\n' }
     }),
   }
@@ -109,10 +109,10 @@ test('status view: header variants and sync texts', async () => {
 test('status view: git runs with the safe options in the repository, with its timeouts', async () => {
   const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'status' ? '## main' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
   await git.load(ctx)
-  const status = ctx.calls.find((c) => c.argv[5] === 'status')
-  assert.deepEqual(status.argv.slice(5), ['status', '--porcelain=v1', '-b'])
+  const status = ctx.calls.find((c) => c.argv[7] === 'status')
+  assert.deepEqual(status.argv.slice(7), ['status', '--porcelain=v1', '-b'])
   assert.deepEqual([status.timeout, status.cwd], [8000, '/r'])
-  assert.deepEqual(ctx.calls.find((c) => c.argv[5] === 'stash').argv.slice(5), ['stash', 'list'])
+  assert.deepEqual(ctx.calls.find((c) => c.argv[7] === 'stash').argv.slice(7), ['stash', 'list'])
   const find_ = ctx.calls.find((c) => c.argv[0] === 'find')
   assert.deepEqual(find_.argv, ['find', '/r', '-maxdepth', '3', '-name', 'node_modules', '-prune', '-o', '-name', '.git', '-printf', '%y %T@ %p\n'])
   assert.equal(find_.timeout, 10000)
@@ -126,7 +126,7 @@ test('graph view: log arguments, colours of refs, arrows, commas, subjects', asy
   const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'log' ? lines.join('\n') : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
   ctx.data('git', () => ({ repo: '', view: 'status' })).view = 'graph'
   await git.load(ctx)
-  assert.deepEqual(ctx.calls.find((c) => c.argv[5] === 'log').argv.slice(5), ['log', '--graph', '--all', '--decorate', '--oneline', '--color=never', '-n', '60'])
+  assert.deepEqual(ctx.calls.find((c) => c.argv[7] === 'log').argv.slice(7), ['log', '--graph', '--all', '--decorate', '--oneline', '--color=never', '-n', '60'])
   assert.deepEqual(ctx.live('git').data.graph, lines)
   const rows = git.render(ctx, el).filter((n) => n.key?.startsWith('row-'))
   assert.equal(rows.length, 4)
@@ -167,7 +167,7 @@ test('branches view: rows, base detection, merged state, widths, texts', async (
   })
   ctx.data('git', () => ({})).view = 'branches'
   await git.load(ctx)
-  const calls = ctx.calls.map((c) => c.argv.slice(5))
+  const calls = ctx.calls.map((c) => c.argv.slice(7))
   assert.deepEqual(calls.find((a) => a[0] === 'for-each-ref'), ['for-each-ref', '--sort=-committerdate', '--format=%(HEAD)|%(refname:short)|%(committerdate:unix)|%(upstream:short)|%(upstream:track)', 'refs/heads'])
   assert.deepEqual(calls.find((a) => a[0] === 'symbolic-ref'), ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
   assert.deepEqual(calls.find((a) => a[0] === 'branch'), ['branch', '--merged', 'main', '--format=%(refname:short)'])
@@ -211,10 +211,10 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
   c = await load(' |a|1|||\n |b|2|||', null, '')
   assert.equal(c.live('git').data.branches.base, undefined)
   assert.equal(find(c, 'base').children[0], 'merged into ? · 2 local branches')
-  assert.ok(!c.calls.some((x) => x.argv[5] === 'branch'))
+  assert.ok(!c.calls.some((x) => x.argv[7] === 'branch'))
   c = await load('*|main|1|||', 'origin/main', 'main')
   assert.equal(c.live('git').data.branches.rows[0].track, '')
-  assert.deepEqual(c.calls.find((x) => x.argv[5] === 'symbolic-ref') !== undefined, true)
+  assert.deepEqual(c.calls.find((x) => x.argv[7] === 'symbolic-ref') !== undefined, true)
   c = await load('*|' + 'n'.repeat(12) + '|1|||', 'origin/' + 'n'.repeat(12), '')
   assert.equal(git.render(c, el).find((n) => n.key === 'b-0').children[1].children[0], 'n'.repeat(12))
   const many = Array.from({ length: 45 }, (_, i) => ` |b${i}|${i}|||`).join('\n')

@@ -17,6 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
+import { SAFE_GIT } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -39,9 +40,10 @@ const TAB_BAR_COLUMNS = 56 // above this the inactive tabs use their short title
 
 let options = {}
 
+// PB-4: these calls run at session start, at every turn end and on every refresh, in the session root.
 async function git($, root, args) {
   try {
-    const r = await $.process.run(['git', ...args], { cwd: root, timeoutMs: 5000 })
+    const r = await $.process.run(['git', ...SAFE_GIT, ...args], { cwd: root, timeoutMs: 5000 })
     return r.exitCode === 0 ? r.stdout.trim() : null
   } catch {
     return null

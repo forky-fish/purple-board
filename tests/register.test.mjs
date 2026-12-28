@@ -613,4 +613,11 @@ test('ctx.data: every id is an own key of the saved state, kept across calls, sa
   for (const id of all) assert.deepEqual(ctx2.data(id, () => ({ made: 'fresh' })), { made: id }, 'restored: ' + id)
   // and an id the record does not hold is made, not taken from the prototype chain
   assert.deepEqual(ctx2.data('propertyIsEnumerable', () => ({ made: 'fresh' })), { made: 'fresh' })
+  // as before the change: a record that holds an empty value for a module (null, 0) gets a fresh one
+  const holes = JSON.stringify({ v: 2, updatedAt: 1, view: {}, state: { since: 1, head: 'abc1234', modules: { nul: null, zero: 0, kept: { made: 'kept' } } } })
+  const third = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['help'] }), '/h/.claude/session-dock/sessions/sid.json': holes } })
+  await third.fire('session.start', {})
+  const ctx3 = await contextOf(third)
+  assert.deepEqual(['nul', 'zero', 'kept'].map((id) => ctx3.data(id, () => ({ made: 'fresh' }))), [{ made: 'fresh' }, { made: 'fresh' }, { made: 'kept' }])
+  assert.deepEqual(ctx3.state.modules, { nul: { made: 'fresh' }, zero: { made: 'fresh' }, kept: { made: 'kept' } })
 })

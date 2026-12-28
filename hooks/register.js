@@ -63,13 +63,21 @@ async function readJson($, path) {
 // { "tabs": ["overview", "git", { "id": "todo", "title": "Todo", "file": "TODO.md" },
 //            { "id": "status", "title": "Status", "command": ["purplectl", "project", "status"] }] }
 // A project config may list built-in and file tabs; command tabs count only from the global one.
+//
+// PBq1224b-1: a name or id from a config is never a key into Object.prototype. A built-in is looked up as an own
+// key of BUILTIN ("__proto__" or "toString" is no module), an id is a string, and three names are no id at all.
+// An object entry of a project config (a cloned repository) cannot take the id of a built-in either: it would
+// show its file under that tab's key, live data and /sdock name.
+const RESERVED_IDS = ['__proto__', 'constructor', 'prototype']
+const validId = (id) => typeof id === 'string' && /^[\w-]{1,32}$/.test(id) && !RESERVED_IDS.includes(id)
+
 export function buildTabs(globalConfig, projectConfig) {
   const fromProject = Array.isArray(projectConfig?.tabs)
   const list = (fromProject ? projectConfig.tabs : globalConfig?.tabs) || DEFAULT_TABS
   const tabs = []
   for (const entry of list) {
-    if (typeof entry === 'string' && BUILTIN[entry]) tabs.push(BUILTIN[entry])
-    else if (entry && typeof entry === 'object' && /^[\w-]{1,32}$/.test(entry.id || '')) {
+    if (typeof entry === 'string' && Object.hasOwn(BUILTIN, entry)) tabs.push(BUILTIN[entry])
+    else if (entry && typeof entry === 'object' && validId(entry.id) && !(fromProject && Object.hasOwn(BUILTIN, entry.id))) {
       const title = String(entry.title || entry.id).slice(0, 20)
       if (typeof entry.file === 'string') tabs.push(fileModule({ id: entry.id, title, file: entry.file, confine: fromProject }))
       else if (!fromProject && Array.isArray(entry.command) && entry.command.length) tabs.push(commandModule({ id: entry.id, title, command: entry.command.map(String) }))
@@ -104,21 +112,23 @@ async function init($) {
   if (!state.head) state.head = (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''
   const tabs = buildTabs(await readJson($, dir + '/config.json'), await readJson($, root + '/.claude/dock.json'))
 
+  const liveData = new Map() // by module id: a Map has no inherited keys
   ctx = {
     root, sessionId, dir, state, tabs,
     tab: tabs[0].id,
     view: emptyView(),
     busy: false,
-    liveData: {},
-    // Persistent per-session data of a module (saved with the session).
+    // Persistent per-session data of a module (saved with the session). The id is always an own key of
+    // state.modules: an inherited member is not data, and `modules[id] = …` with the id "__proto__" would
+    // replace the prototype instead of adding a key.
     data(id, make) {
-      if (!state.modules[id]) state.modules[id] = make()
+      if (!Object.hasOwn(state.modules, id) || !state.modules[id]) Object.defineProperty(state.modules, id, { value: make(), writable: true, enumerable: true, configurable: true })
       return state.modules[id]
     },
     // Volatile data of a module (refilled by its load()).
     live(id) {
-      if (!ctx.liveData[id]) ctx.liveData[id] = {}
-      return ctx.liveData[id]
+      if (!liveData.has(id)) liveData.set(id, {})
+      return liveData.get(id)
     },
   }
 

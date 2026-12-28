@@ -353,7 +353,7 @@ function serve(dir) {
   const http = require('http');
   const port = Number(process.env.SESSION_DOCK_PORT || 7777);
   const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'));
-  http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     const refused = guardRequest(req, port);
     if (refused) { res.writeHead(refused, { 'content-type': 'text/plain' }); return res.end('refused\n'); }
     const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -380,7 +380,12 @@ function serve(dir) {
     if (url !== '/') { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(page);
-  }).listen(port, '127.0.0.1', () => console.log(`session-dock: http://127.0.0.1:${port} (${dir})`));
+  });
+  server.on('error', (e) => {
+    console.error(`session-dock: ${e.code === 'EADDRINUSE' ? `port ${port} is in use; set SESSION_DOCK_PORT` : e.message}`);
+    process.exit(1);
+  });
+  server.listen(port, '127.0.0.1', () => console.log(`session-dock: http://127.0.0.1:${port} (${dir})`));
 }
 
 // Notes: same files and format as the notes module of the plugin.

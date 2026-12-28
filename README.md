@@ -145,6 +145,11 @@ command tabs, so a cloned repository can never make the dock run anything.
 Built-in tab ids: `overview`, `plan`, `sessions`, `agents`, `notes`, `artifacts`, `ports`,
 `card`, `git`, `help`.
 
+The `id` of a tab of your own is a string of 1 to 32 letters, digits, `_` or `-`, and not
+`__proto__`, `constructor` or `prototype`. In a project config it also cannot be the id of a
+built-in tab. An entry that breaks these rules is skipped; a list without any valid entry
+shows the default tabs.
+
 ## Write your own tab
 
 Tabs are small modules (`hooks/modules/*.js`): an `id`, a `title`, `help`, an optional

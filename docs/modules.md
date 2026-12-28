@@ -86,6 +86,12 @@ Two optional JSON files choose the tabs and their order:
 - `{ id, title, command }` shows the output of a command given as an argv array (no shell).
   **Command tabs are honoured only in the global config**, so a cloned repository cannot make
   the dock run anything.
+- An `id` is a string matching `[\w-]{1,32}` and not `__proto__`, `constructor` or `prototype`
+  (as a key these name members every object inherits). **In a project config an entry of this
+  kind cannot take the id of a built-in module** (`git`, `notes`, …): it would show its file under
+  that tab's key, live data and `/sdock` name. An entry that breaks a rule is skipped without a
+  message; when no entry of a list is valid, the default tabs are shown. A `title` that is not
+  text or a number is replaced by the id.
 - Without any config the tabs are `overview, plan, sessions, agents, notes, artifacts, ports, card, git`.
 - With many tabs the bar can get wide: when the full titles exceed about 56 columns, inactive
   tabs show their `short` title (the active one always shows the full title), and the bar wraps

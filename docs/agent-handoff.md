@@ -27,9 +27,10 @@ Round H1 (2026-12-24), kill rate before the round -> now (`--jobs 8`, base opera
 Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up lines that combine `**bold**` with a link
 (the link pattern matches the `[` of an ANSI sequence); it is not pinned by a test. `watch` is covered by `watch.test.mjs` only.
 
-## Resume (2026-12-24, evening)
+## Resume (2026-12-28, evening)
 
-H1 mutation round finished (PRs #8 <- #9 <- #10, stacked, review pending; gate tickets `pb-h1-r1/r2/r3-pinned` queued in heavy-run).
-Read audit round 2 of this repository: purple-orchestrator PR #611 (`docs/audits/purple-board-q1224b-r2-2026-12.md`, lines
-PBq1224b-1..8; round 1 is #599, PBQ2-1..4). Nothing in this repository changed for it. Next: retarget the stack to `main` as it
-merges; fix lines PBq1224b-1 and -2 first (both medium) once the owner releases them; optional: the `inline()` link/ANSI bug.
+H1 mutation round merged (#8-#10). Audit lines claimed and fixed: PBQ2-1 (#12), PBq1224b-1 (#13), PBq1224b-2 (#14), review requested;
+PBq1224b-3 (#15) is a draft until its first test run. Gates in heavy-run: `pb-q1228-gate` (#12-#14), `pb-q1228-gate3` (#15); on green,
+comment the result and request the review of #15. Worktrees: `~/Workspaces/.worktrees/pb-q1224b-{1,2,3}`, remove after the merge.
+Open: `filter.<name>.clean` from a repository's config still runs on `git status` (measured, see #14); it has no audit line yet.
+`tests/watch.test.mjs` waits a fixed 800 ms and failed once at a load of about 80. Next free line: PBQ2-2.

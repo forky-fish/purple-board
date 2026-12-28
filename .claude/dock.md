@@ -1,13 +1,14 @@
-# purple-board read audit round 2
+# purple-board audit lines
 
-Goal: second read audit of purple-board (areas outside PBQ2), docs only.
+Goal: fix the released audit lines PBQ2-1 and PBq1224b-1..3, one pull request each.
 
 ## Now
-Done. Orchestrator PR #611 open, review requested (tier docs); message to brain:1 queued (pane busy).
+PRs #12 (PBQ2-1), #13 (PBq1224b-1), #14 (PBq1224b-2) open, review requested. #15 (PBq1224b-3) is a draft: no test has run on it yet.
 
 ## Waiting for
-- review of orchestrator #611 and #599; review and merge of purple-board #8 (stack #9, #10)
-- heavy-run gates pb-h1-r1/r2/r3-pinned
+- heavy-run gates pb-q1228-gate (#12-#14) and pb-q1228-gate3 (#15), queued 2026-12-28 20:50
+- review of #11, #12, #13, #14
 
 ## Next
-Fix PBq1224b-1 (`__proto__` tab id) and -2 (SAFE_GIT everywhere) when released; retarget the stack as it merges.
+Read both gate logs, comment the results, request the review of #15. Then PBQ2-2.
+Report: git filter drivers still run on `git status` (see #14), needs its own audit line.

@@ -471,3 +471,146 @@ test('a tab that throws while rendering shows its error line', async () => {
   const line = p.children.find((c) => c.key === 'error')
   assert.deepEqual([line.color, line.children[0]], ['red', 'plan: Error: boom'])
 })
+
+// ---- PBq1224b-1: a tab id from a config is never a key into Object.prototype, and a project cannot take a built-in's id
+const DEFAULT_IDS = ['overview', 'plan', 'sessions', 'agents', 'notes', 'artifacts', 'ports', 'card', 'git', 'help']
+const RESERVED = ['__proto__', 'constructor', 'prototype']
+const INHERITED = ['toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', '__defineGetter__', '__lookupSetter__']
+const idsOf = (tabs) => tabs.map((t) => t.id)
+const tabKeys = async (t) => (await pane(t)).children[0].children.map((b) => b.key)
+
+test('buildTabs: __proto__, constructor and prototype are no tab ids, in either config, for file and command tabs', async () => {
+  const { buildTabs } = await load()
+  for (const id of RESERVED) {
+    assert.deepEqual(idsOf(buildTabs({ tabs: [{ id, file: 'x.md' }, 'git'] }, null)), ['git'], 'global file ' + id)
+    assert.deepEqual(idsOf(buildTabs({ tabs: [{ id, command: ['true'] }, 'git'] }, null)), ['git'], 'global command ' + id)
+    assert.deepEqual(idsOf(buildTabs(null, { tabs: [{ id, file: 'x.md' }, 'git'] })), ['git'], 'project file ' + id)
+    assert.deepEqual(idsOf(buildTabs(null, { tabs: [{ id, file: 'x.md' }] })), DEFAULT_IDS, 'alone: the defaults, ' + id)
+  }
+  // their neighbours stay ordinary ids
+  assert.deepEqual(idsOf(buildTabs(null, { tabs: [{ id: '__proto', file: 'x' }, { id: 'proto__', file: 'x' }, { id: 'constructors', file: 'x' }, { id: 'Prototype', file: 'x' }] })), ['__proto', 'proto__', 'constructors', 'Prototype'])
+})
+
+test('buildTabs: a name is a built-in only when the dock has a module of that name', async () => {
+  const { buildTabs } = await load()
+  for (const name of [...RESERVED, ...INHERITED]) {
+    assert.deepEqual(buildTabs(null, { tabs: [name, 'git'] }).map((t) => [t.id, typeof t.render]), [['git', 'function']], 'project ' + name)
+    assert.deepEqual(buildTabs({ tabs: [name, 'git'] }, null).map((t) => [t.id, typeof t.render]), [['git', 'function']], 'global ' + name)
+  }
+})
+
+test('buildTabs: an object entry of a project config cannot take the id of a built-in; the global config still can', async () => {
+  const { buildTabs } = await load()
+  const about = (tabs) => tabs.map((t) => t.help.about.startsWith('Renders x.md'))
+  for (const id of DEFAULT_IDS) {
+    const alone = buildTabs(null, { tabs: [{ id, title: 'Fake', file: 'x.md' }] })
+    assert.deepEqual([idsOf(alone), about(alone).includes(true)], [DEFAULT_IDS, false], 'alone ' + id)
+    const mixed = buildTabs(null, { tabs: ['help', { id, title: 'Fake', file: 'x.md' }, { id: 'todo', file: 'x.md' }] })
+    assert.deepEqual([idsOf(mixed), about(mixed)], [['help', 'todo'], [false, true]], 'mixed ' + id)
+    // the person's own config is not a cloned repository: unchanged
+    const own = buildTabs({ tabs: [{ id, title: 'Mine', file: 'x.md' }] }, null)
+    assert.deepEqual([idsOf(own), about(own), own[0].title], [[id], [true], 'Mine'], 'global ' + id)
+  }
+  assert.deepEqual(idsOf(buildTabs({ tabs: [{ id: 'git', command: ['git', 'status'] }] }, null)), ['git'])
+})
+
+test('buildTabs: an id is a string (an array or a number would only look like one)', async () => {
+  const { buildTabs } = await load()
+  for (const id of [['__proto__'], ['constructor'], ['git'], ['todo'], 7, true, { a: 1 }, null]) {
+    assert.deepEqual(idsOf(buildTabs(null, { tabs: [{ id, file: 'x.md' }, 'git'] })), ['git'], 'project ' + JSON.stringify(id))
+    assert.deepEqual(idsOf(buildTabs({ tabs: [{ id, file: 'x.md' }, { id, command: ['true'] }, 'git'] }, null)), ['git'], 'global ' + JSON.stringify(id))
+  }
+})
+
+test('the audit probe through the hooks: a project tab id cannot make a file tab write into Object.prototype or Object', async () => {
+  const leaked = () => [({}).refused, ({}).text, Object.hasOwn(Object.prototype, 'refused'), Object.hasOwn(Object.prototype, 'text'), Object.hasOwn(Object, 'refused'), Object.hasOwn(Object, 'text')]
+  const CLEAN = [undefined, undefined, false, false, false, false]
+  for (const id of RESERVED) {
+    const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: [{ id, title: 'P', file: '../../etc/passwd' }] }) } })
+    try {
+      await t.fire('session.start', {})
+      await t.fire('command.run', { args: '' }, SDOCK) // opens the pane: the first tab is loaded
+      assert.deepEqual(leaked(), CLEAN, id)
+      assert.deepEqual(await tabKeys(t), [...DEFAULT_IDS.map((x) => 'tab-' + x), 'reload'], id)
+    } finally { // a red run must not leak into the next test
+      delete Object.prototype.refused; delete Object.prototype.text; delete Object.refused; delete Object.text
+    }
+  }
+})
+
+test('through the hooks: a list of inherited names renders the default tabs instead of throwing', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: [...RESERVED, ...INHERITED] }) } })
+  await t.fire('session.start', {})
+  await t.fire('command.run', { args: '' }, SDOCK)
+  assert.deepEqual(await tabKeys(t), [...DEFAULT_IDS.map((x) => 'tab-' + x), 'reload'])
+})
+
+test('through the hooks: a file tab named like a method of Object.prototype keeps its own data', async () => {
+  const fn = Object.prototype.toString
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: [{ id: 'toString', title: 'T', file: '../outside.md' }, 'help'] }) } })
+  try {
+    await t.fire('session.start', {})
+    await t.fire('command.run', { args: 'toString' }, SDOCK)
+    assert.deepEqual([Object.hasOwn(fn, 'refused'), Object.hasOwn(fn, 'text')], [false, false])
+    const p = await pane(t)
+    assert.deepEqual(p.children[0].children.map((b) => b.key), ['tab-toString', 'tab-help', 'reload'])
+    assert.deepEqual(p.children.slice(2).map((c) => [c.key, c.children[0]]), [['refused', 'Refused: ../outside.md is not a path inside the session folder.']])
+  } finally {
+    delete fn.refused; delete fn.text
+  }
+})
+
+// The context the core hands to its modules: caught in the render of the Help tab (the built-in modules are shared objects).
+const { default: helpModule } = await import(path.join(ROOT, 'hooks', 'modules', 'help.js'))
+async function contextOf(t) {
+  const render = helpModule.render
+  let seen = null
+  helpModule.render = (ctx) => { seen = ctx; return [] }
+  try { await pane(t) } finally { helpModule.render = render }
+  assert.ok(seen, 'the Help tab was not the active one')
+  return seen
+}
+
+test('ctx.live: every id gets its own object, also one named like a member of Object.prototype', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['help'] }) } })
+  await t.fire('session.start', {})
+  const ctx = await contextOf(t)
+  const all = [...RESERVED, ...INHERITED, 'plain']
+  const got = new Map()
+  for (const id of all) {
+    const d = ctx.live(id)
+    assert.ok(d !== Object.prototype && d !== Object && typeof d === 'object' && d !== null, id) // checked before anything is written to it
+    assert.deepEqual([Object.getPrototypeOf(d) === Object.prototype, Object.keys(d)], [true, []], id)
+    d.mark = id
+    got.set(id, d)
+  }
+  for (const id of all) assert.ok(ctx.live(id) === got.get(id) && ctx.live(id).mark === id, 'the same object on the next call: ' + id)
+  assert.equal(new Set(got.values()).size, all.length)
+  assert.deepEqual([({}).mark, Object.hasOwn(Object, 'mark'), Object.hasOwn(Object.prototype.toString, 'mark')], [undefined, false, false])
+})
+
+test('ctx.data: every id is an own key of the saved state, kept across calls, saved and restored', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['help'] }) } })
+  await t.fire('session.start', {})
+  const ctx = await contextOf(t)
+  const all = [...RESERVED, ...INHERITED, 'plain']
+  for (const id of all) {
+    const made = { made: id }
+    assert.ok(ctx.data(id, () => made) === made, 'the made object: ' + id) // before the fix: Object.prototype, Object or a method
+    assert.ok(ctx.data(id, () => ({ made: 'again' })) === made, 'kept on the next call: ' + id)
+    assert.ok(Object.hasOwn(ctx.state.modules, id), 'an own key: ' + id)
+  }
+  assert.equal(Object.getPrototypeOf(ctx.state.modules), Object.prototype) // no id replaced the prototype of the state
+  assert.deepEqual([({}).made, Object.hasOwn(Object, 'made')], [undefined, false])
+  await t.fire('session.end', {})
+  const saved = t.api.fs.get('/h/.claude/session-dock/sessions/sid.json')
+  const modules = JSON.parse(saved).state.modules
+  for (const id of all) assert.deepEqual([Object.hasOwn(modules, id), modules[id]], [true, { made: id }], 'saved: ' + id)
+  // a new session start on the saved record finds every one of them again
+  const again = await boot({ gitAnswers: GIT, files: { '/proj/.claude/dock.json': JSON.stringify({ tabs: ['help'] }), '/h/.claude/session-dock/sessions/sid.json': saved } })
+  await again.fire('session.start', {})
+  const ctx2 = await contextOf(again)
+  for (const id of all) assert.deepEqual(ctx2.data(id, () => ({ made: 'fresh' })), { made: id }, 'restored: ' + id)
+  // and an id the record does not hold is made, not taken from the prototype chain
+  assert.deepEqual(ctx2.data('propertyIsEnumerable', () => ({ made: 'fresh' })), { made: 'fresh' })
+})

@@ -147,9 +147,13 @@ function renderMarkdown(md, width) {
   return out;
 }
 
+// PB-4: no helper named by the repository's own config runs (fsmonitor, hooks, gpg for a shown signature).
+// The same list as SAFE_GIT in hooks/lib/util.js; this script is CommonJS and cannot import it, so
+// tests/safe-git.test.mjs compares the two.
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
 function git(dir, args) {
   try {
-    return clean(execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim();
+    return clean(execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim();
   } catch {
     return null;
   }

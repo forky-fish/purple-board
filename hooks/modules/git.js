@@ -1,6 +1,6 @@
 // Git: pick a repository at or below the session root and look at it as status, graph or branches.
 // The overview and digest keep using the session root's repository (ctx.view.git).
-import { ago, basename, plural, spacer } from '../lib/util.js'
+import { SAFE_GIT, ago, basename, plural, spacer } from '../lib/util.js'
 
 const MAX_REPOS = 150
 const PICK_PAGE = 15
@@ -16,10 +16,7 @@ const VIEWS = [
 // Graph columns cycle through these (Ink colour names).
 const PALETTE = ['red', 'green', 'yellow', 'blue', 'magenta', 'cyan']
 
-// PB-4: a repository's own config can name helpers (core.fsmonitor, hooks) that git would run
-// as the user; switch them off for every call the dock makes.
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
-
+// PB-4: every call starts with SAFE_GIT (lib/util.js), so no helper named by the repository's config runs.
 async function git(ctx, cwd, args, timeoutMs = 8000) {
   try {
     const r = await ctx.run(['git', ...SAFE_GIT, ...args], timeoutMs, cwd)

@@ -5,6 +5,13 @@ export const WARN = 65
 export const ALARM = 85
 const SPARK = '▁▂▃▄▅▆▇█'
 
+// PB-4: a repository's own config can name helpers that git would run as the user: core.fsmonitor on every
+// status, hooks (post-index-change after a status that refreshes the index) and gpg.program when
+// log.showSignature shows a signed commit. Every git call of the dock starts with these options; the session
+// root is whatever folder the person started in, often a fresh clone. bin/session-dock (CommonJS, stands
+// alone) holds the same list; tests/safe-git.test.mjs compares the two and runs each caller in such a repository.
+export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
+
 export function clip(text) {
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + '\n\n… (cut off)' : text
 }

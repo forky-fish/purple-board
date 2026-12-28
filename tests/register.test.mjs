@@ -228,7 +228,10 @@ test('git facts: argv, working directory and timeout of every call', async () =>
   await t.fire('turn.complete', {})
   const git = t.api.log.runs.filter((r) => r.argv[0] === 'git')
   assert.ok(git.every((r) => r.cwd === '/proj' && r.timeoutMs === 5000))
-  assert.deepEqual(git.map((r) => r.argv.slice(1).join(' ')).slice(-5), ['branch --show-current', 'rev-parse --short HEAD', 'status --short', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
+  // PB-4: every call starts with the safe options (tests/safe-git.test.mjs runs them in a repository that names helpers)
+  const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
+  assert.ok(git.length >= 6 && git.every((r) => JSON.stringify(r.argv.slice(1, 7)) === JSON.stringify(SAFE)))
+  assert.deepEqual(git.map((r) => r.argv.slice(7).join(' ')).slice(-5), ['branch --show-current', 'rev-parse --short HEAD', 'status --short', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
 })
 
 test('tool.call: results pass through, modules see the event, subagents are ignored, saves are throttled', async () => {
@@ -358,7 +361,7 @@ test('resize: the pane is closed and opened again with the size', async () => {
   await t.fire('session.start', {})
   // reach the context through the git tab's graph button, which resizes
   const real = t.api.$.process.run
-  t.api.$.process.run = async (argv, o) => (argv[5] === 'log' && argv[6] === '--graph' ? { exitCode: 0, stdout: '* abc1234 one\n' } : argv[0] === 'find' ? { exitCode: 0, stdout: '' } : real(argv, o))
+  t.api.$.process.run = async (argv, o) => (argv[7] === 'log' && argv[8] === '--graph' ? { exitCode: 0, stdout: '* abc1234 one\n' } : argv[0] === 'find' ? { exitCode: 0, stdout: '' } : real(argv, o))
   await t.fire('command.run', { args: 'git' }, { command: 'sdock' })
   const pane = async () => (await t.fire('ui.render', { requestId: 'session-dock' }, { component: 'Pane' })).r
   const flat = (n, out = []) => { out.push(n); for (const c of n.children ?? []) if (c && typeof c === 'object') flat(c, out); return out }

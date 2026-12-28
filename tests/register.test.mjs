@@ -598,7 +598,8 @@ test('ctx.data: every id is an own key of the saved state, kept across calls, sa
     const made = { made: id }
     assert.ok(ctx.data(id, () => made) === made, 'the made object: ' + id) // before the fix: Object.prototype, Object or a method
     assert.ok(ctx.data(id, () => ({ made: 'again' })) === made, 'kept on the next call: ' + id)
-    assert.ok(Object.hasOwn(ctx.state.modules, id), 'an own key: ' + id)
+    // an own key, and the plain data property an assignment makes for any other name
+    assert.deepEqual(Object.getOwnPropertyDescriptor(ctx.state.modules, id), { value: made, writable: true, enumerable: true, configurable: true }, 'an own key: ' + id)
   }
   assert.equal(Object.getPrototypeOf(ctx.state.modules), Object.prototype) // no id replaced the prototype of the state
   assert.deepEqual([({}).made, Object.hasOwn(Object, 'made')], [undefined, false])

@@ -38,6 +38,15 @@ test('file name: readable part plus eight hex digits of the whole path', () => {
   for (let i = 0; i < 2000; i++) assert.match(fileOf('/p/' + i), /^p-\d+-[0-9a-f]{8}\.md$/) // leading zeros stay
 })
 
+test('bin/session-dock names the files like the plugin', () => {
+  const code = fs.readFileSync(BIN, 'utf8').match(/^const slug = [\s\S]*?^const notesFile = .*$/m)
+  assert.ok(code, 'the functions are not where this test looks for them')
+  const notesFile = new Function('path', 'HOME_DIR', code[0] + '; return notesFile')(path, '/D')
+  const roots = ['/', '/h/my_app', '/h/my-app/', '/h/é 😀', '/x/' + 'y'.repeat(90), ...Array.from({ length: 200 }, (_, i) => '/p/' + i)]
+  for (const root of roots) assert.equal(notesFile(root, 'project'), notePath({ dir: '/D', root }, 'project'), root)
+  assert.equal(notesFile('/h', 'global'), notePath({ dir: '/D', root: '/h' }, 'global'))
+})
+
 test('two projects with the same readable part do not share notes', async () => {
   const dir = tmp()
   const a = tab(dir, '/h/my_app'), b = tab(dir, '/h/my-app')
@@ -82,6 +91,7 @@ test('the browser view uses the same files: own file first, else the old one, wh
   try {
     await new Promise((resolve, reject) => { child.stdout.once('data', resolve); child.once('exit', () => reject(new Error('serve ended'))) })
     const list = async () => JSON.parse((await request(port, 'GET', '/notes', host)).body).project.map((n) => n.text)
+    assert.deepEqual(JSON.parse((await request(port, 'GET', '/notes', host)).body).global, [])
     const post = (body) => request(port, 'POST', '/notes', { ...host, 'content-type': 'application/json' }, JSON.stringify(body))
     assert.deepEqual(await list(), ['from before'])
     assert.equal((await post({ op: 'add', scope: 'project', text: 'new' })).status, 200)

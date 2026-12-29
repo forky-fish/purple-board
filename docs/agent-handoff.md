@@ -30,19 +30,20 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#37 merged (`main` `fc60f4b`). In review: #38 (PBq1229b-3, wants a look in a real browser), #39 (PBq1229-6), #40 (PBq1229b-10),
+Audit lines: #12-#38 merged (`main` `ec0d48c`; #38 still wants a look in a real browser). In review: #39 (PBq1229-6), #40 (PBq1229b-10),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 - PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n` green, `gate6o` green for agents.js, `gate6q` green for file.js (18 of 18); the comment-only control fell once in `gate6o`, six suite runs in `gate6p` were all green, so the test is not named (mutate.mjs on the changed
-  lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). Stacked on #38: PR after its merge, take main in and run the suite again.
+  lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). #38 is merged: PR when `suite3` (whole suite on the new `main` for -6, -11, -10, PBq1229-6) is green.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a` 9 of 10 (one timeout, moved to `gate1c`), `gate1c`, `gate1e` (after `gate1d`: one test added). Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. Main `fc60f4b` is in it (also in -6, -10).
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14` green (264/264, 11/11); `gate14l` measures what one suite run leaves, then the PR (sev medium).
-- PBq1229b-11 (plan count, `claude/pbq1229b-11`, red `8295ae1`, claimed): `gate11`, `gate11m` (mutate.mjs on the changed lines), then the PR.
+- PBq1229b-11 (plan count, `claude/pbq1229b-11`, red `8295ae1`, claimed): `gate11m` green, `gate11` one survivor, test added in `3811b73`: `gate11b`, then the PR.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a`, `gate13b`, then the PR (low).
-Next: -4 after -3; -8 after -6; -9 after -8.
+- PBq1229b-4 (the chosen session, `claude/pbq1229b-4`, red `c38dd7f`; not claimed yet, the register had not seen the merge of #38): `gate4`. Overlaps with -1 in the timer of `hooks/register.js`: the second one to merge puts `openedAt` into `open()` and the check into `start()`, and two tests of -1 write `{"reset":1}`.
+Next: -8 after -6; -9 after -8; -12 after -1.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

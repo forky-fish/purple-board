@@ -102,9 +102,13 @@ test('status view: header variants and sync texts', async () => {
   assert.deepEqual([find(c, 'more').children[0], find(c, 'more').dimColor], ['… 5 more', true])
   const exact = await load('## main', null, many.slice(0, 40))
   assert.equal(find(exact, 'more'), undefined)
-  const fail = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
-  await git.load(fail)
-  assert.deepEqual([find(fail, 'none').children[0], find(fail, 'none').dimColor], ['Not a git repository.', true])
+  // no status: in a repository it was not read; without one git finds no folder of its own either
+  for (const [inside, key, words, dim] of [['.git', 'unread', /^status not read: /, undefined], [null, 'none', /^Not a git repository\.$/, true]]) {
+    const fail = make({ answer: (a) => (a[0] !== 'rev-parse' ? null : a[1] === '--git-dir' ? inside : '/r'), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
+    await git.load(fail)
+    assert.match(find(fail, key).children[0], words); assert.equal(find(fail, key).dimColor, dim)
+    assert.equal(find(fail, key === 'none' ? 'unread' : 'none'), undefined)
+  }
 })
 
 test('status view: git runs with the safe options in the repository, with its timeouts', async () => {

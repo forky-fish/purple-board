@@ -8,6 +8,22 @@
     "reason": "0, '' and undefined give 0 either way; only NaN differs, and a NaN percent would render 'NaN%' in the unmutated code, which no test should pin."
   },
   {
+    "file": "hooks/lib/util.js",
+    "line": "const names = ownFilters(await ask(CONFIG_LIST) ?? '')",
+    "operator": "?? -> ||",
+    "class": "equivalent",
+    "evidence": "read",
+    "reason": "ask gives a string or null: null becomes '' either way, and '' stays ''."
+  },
+  {
+    "file": "hooks/lib/util.js",
+    "line": "if (names.length && !areOff(await ask(CONFIG_LIST, env) ?? '', names)) return { out: null, off: [], unread: true }",
+    "operator": "?? -> ||",
+    "class": "equivalent",
+    "evidence": "read",
+    "reason": "ask gives a string or null: null becomes '' either way, and '' stays ''."
+  },
+  {
     "file": "bin/session-dock",
     "line": "try { if (Date.now() - fs.statSync(path.join(base, n)).mtimeMs > maxAgeMs) continue; } catch { continue; }",
     "operator": "> -> >=",

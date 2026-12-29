@@ -295,3 +295,17 @@ test('PBq1229b-8: a card that is no regular file does not hold up the view', () 
   fs.rmSync(card); fs.mkdirSync(card); assert.match(plain(view({}).stdout).replace(/\s+/g, ' '), /is not a regular file/)
   p.cleanup()
 })
+
+test('PBq1229b-16: a table keeps the rows that begin with an option; only the line below the head is left out', () => {
+  const p = project('| Flag | Does |\n|:--|--:|\n| --watch | draws again |\n| -- | ends the options |\n| -v | version |\n\n| Name | Use | Note |\n| -- | :-: | - |\n| --jobs | N | -- |\n| -- | -- | -- |\n')
+  const lines = p.render().text.split('\n').map((l) => l.trim())
+  for (const l of ['--watch: draws again', '--: ends the options', '-v: version', 'Name: --jobs', 'Note: --']) assert.ok(lines.includes(l), l)
+  assert.equal(lines.filter((l) => l === 'Name: --').length, 1) // a row of dashes further down is a row
+  assert.ok(!lines.some((l) => /:-|-:|Name: :|^:?-+:?: /.test(l) && l !== '--: ends the options'), lines.join('\n'))
+  p.cleanup()
+})
+
+test('PBq1229b-16: a table that is only a line of dashes does not fail, and one row with a cell of dashes stays', () => {
+  const p = project('| --- | --- |\n\nend\n\n| a | b |\n| -- | text |\n'), r = p.render()
+  assert.match(r.text, /\nend\n/); assert.match(r.text, /--: text/); assert.ok(!r.text.includes('render error')); p.cleanup()
+})

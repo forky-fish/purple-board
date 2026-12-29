@@ -788,13 +788,14 @@ test('a reset asked for before the session was opened again does nothing, one fr
   t.api.fs.set(file, JSON.stringify({ reset: Date.now() })); await tick(); assert.ok(since() > before)
 })
 
-test('the id changes while the model is read: the old record keeps its own number of turns', async () => {
+test('the id changes while the model is read: the old record keeps its own model and number of turns', async () => {
   const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  t.api.$.session.model = async () => (t.api.state.sessionId === 'sid' ? 'claude-opus-4-1' : 'other')
   for (const call of ['model', 'turns']) {
     const real = t.api.$.session[call]; t.api.state.sessionId = 'sid'
     t.api.$.session[call] = async () => { t.api.state.sessionId = 'two'; return real() }
     await t.api.log.timers[0].fn(); t.api.$.session[call] = real
-    assert.equal(recordOf(t.api, 'sid').view.session.turns, 7, call)
+    const { model, turns } = recordOf(t.api, 'sid').view.session; assert.deepEqual([model, turns], ['claude-opus-4-1', 7], call)
   }
 })
 

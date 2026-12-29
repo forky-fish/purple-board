@@ -10,4 +10,4 @@ Merged: #12-#37, purple-orchestrator #904, #937 (lines -11 to -14). In review: #
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then -4, -8, -9; PBq1229b-1 (/clear), -6, -14 are built and wait for their gates (`pb-q1229b-gate1c/1d`, `14`, `6p/6q`).
+Answer conditions of the reviews, remove the worktrees after the merges, then -13, -4, -8, -9; PBq1229b-1 (/clear), -6, -11, -14 are built and wait for their gates (`pb-q1229b-gate1c/1d`, `14`, `11/11m`, `6p/6q`).

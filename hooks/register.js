@@ -23,7 +23,7 @@ const PANE = 'session-dock'
 const COMMAND = 'sdock'
 const SAVE_EVERY_MS = 5000
 
-const BUILTIN = {
+export const BUILTIN = {
   overview,
   plan,
   sessions,

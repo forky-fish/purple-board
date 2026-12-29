@@ -777,7 +777,10 @@ test('a moved root: folder, tabs and live data are read again, the digest and th
   await t.fire('session.start'); await turn(t, 'one'); await t.fire('command.run', { args: 'plan' }, { command: 'sdock' })
   const before = recordOf(t.api, 'sid')
   t.api.state.root = '/other'; t.api.state.gitAnswers['rev-parse --short HEAD'] = 'def5678'; t.api.state.gitAnswers['rev-parse --verify --quiet abc1234^{commit}'] = 'abc1234f'; const runs = t.api.log.runs.length
+  const drawn = t.api.log.invalidates
   const tree = await pane(t); assert.deepEqual(tabBar(tree).map((b) => b.key), ['tab-git', 'tab-todo']); assert.equal(shown(tree), 'git'); await settle()
+  assert.equal(recordOf(t.api, 'sid').view.session.cwd, '/other'); assert.equal(t.api.log.invalidates, drawn + 1) // the open pane gets the new folder's data without a key
+  await pane(t); await settle(); assert.equal(t.api.log.invalidates, drawn + 1)
   await turn(t, 'two')
   const after = recordOf(t.api, 'sid')
   assert.equal(after.view.session.cwd, '/other'); assert.deepEqual([after.state.since, after.state.head], [before.state.since, 'abc1234'])

@@ -1,7 +1,7 @@
 // Overview: who and where this session is, how full its context and limits are,
 // and the "since you were away" digest with its reset button.
 import { planSummary } from './plan.js'
-import { ALARM, ago, clock, firstLine, heading, limitLabel, meter, plural, sparkline, spacer } from '../lib/util.js'
+import { ALARM, ago, clock, commitCount, firstLine, heading, limitLabel, meter, plural, sparkline, spacer } from '../lib/util.js'
 
 const HISTORY_MAX = 40
 const MAX_FILES = 200
@@ -35,6 +35,10 @@ export default {
     } else if (ev.type === 'tool') {
       const e = ev.e
       const a = d.away
+      // The host's answer: { result, isError? }, or { deny }. A denied call did nothing and a failed one is not
+      // counted, but a command that ended with an exit code did run: a failing test run is a test run.
+      const failed = !!ev.result?.isError
+      if (ev.result?.deny !== undefined || (failed && !(e.tool === 'Bash' && /^(Error: )?Exit code \d/.test(String(ev.result.result))))) return
       if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(e.tool)) {
         const file = String(e.file_path || e.notebook_path || '').replace(ctx.root + '/', '')
         if (file && !a.files.includes(file) && a.files.length < MAX_FILES) a.files.push(file)
@@ -42,7 +46,7 @@ export default {
         const command = String(e.command || '')
         a.commands++
         if (TEST_RE.test(command)) a.tests++
-        if (/\bgit\s+push\b/.test(command)) a.pushes++
+        if (!failed && /\bgit\s+push\b/.test(command)) a.pushes++
       } else if (e.tool === 'Agent' || e.tool === 'Task') {
         a.agents++
       }
@@ -97,7 +101,7 @@ export default {
     if (!a.turns && !a.commands && !a.files.length && !ctx.view.commits.length) bullets.push('nothing yet')
     else {
       bullets.push(plural(a.turns, 'turn') + ', ' + Math.round(a.workMs / 60000) + ' min of work')
-      if (ctx.view.commits.length) bullets.push(plural(ctx.view.commits.length, 'commit') + (a.pushes ? ', pushed' : ''))
+      if (ctx.view.commits.length) bullets.push(commitCount(ctx.view.commits.length) + (a.pushes ? ', pushed' : ''))
       for (const c of ctx.view.commits.slice(0, 5)) bullets.push('   ' + c.slice(0, 72))
       if (a.files.length) bullets.push(plural(a.files.length, 'file') + ' edited: ' + a.files.slice(-5).join(', '))
       if (a.tests) bullets.push('tests run ' + a.tests + '×')

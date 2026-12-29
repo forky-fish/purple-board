@@ -773,7 +773,7 @@ test('a view that was read in the old folder does not come back after the move',
 })
 
 test('a pane that a tab made larger gives the size back after a change of the id too', async () => {
-  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); const ctx = await contextOf(t)
+  const t = await boot({ gitAnswers: GIT, open: true, files: { '/proj/.claude/dock.json': '{"tabs":["help","notes"]}' } }); await t.fire('session.start'); const ctx = await contextOf(t) // of the Help tab
   ctx.sized = true; t.api.state.sessionId = 'two'
   const tree = await pane(t); await settle(); assert.equal(t.api.log.closes.length, 0)
   await tabBar(tree).at(-1).onPress(); assert.equal(t.api.log.closes.length, 1); assert.deepEqual(Object.keys(t.api.log.opens.at(-1)).sort(), ['closeOnEscape', 'focus', 'id', 'title'])

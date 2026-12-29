@@ -491,10 +491,11 @@ const notesFile = (dir, scope) => path.join(HOME_DIR, 'notes', scope === 'global
 const oldNotesFile = (dir) => path.join(HOME_DIR, 'notes', 'projects', `${slug(dir)}.md`);
 const NOTE = /^- \[( |x|X)\] (.*)$/;
 
-function readNotes(dir, scope) {
+// `change`: the list is read to be written back, so only a missing file counts as empty; any other error goes to the caller.
+function readNotes(dir, scope, change = false) {
   let src = '';
   for (const file of scope === 'global' ? [notesFile(dir, scope)] : [notesFile(dir, scope), oldNotesFile(dir)]) {
-    try { src = fs.readFileSync(file, 'utf8'); break; } catch { /* none yet */ }
+    try { src = fs.readFileSync(file, 'utf8'); break; } catch (e) { if (change && e.code !== 'ENOENT') throw e; /* none yet */ }
   }
   return src.split('\n').filter((l, i, a) => l !== '' || i < a.length - 1).map((raw) => {
     const m = raw.match(NOTE);
@@ -502,9 +503,36 @@ function readNotes(dir, scope) {
   });
 }
 
+// Replaces a file in one step: a write that stops half way (a full disk) leaves the old content whole.
+// A link stays a link, the mode stays, and a file that is read-only or no file is refused as before.
+function replaceFile(file, text) {
+  let target = file, mode;
+  try {
+    target = path.resolve(fs.realpathSync(path.dirname(file)), fs.readlinkSync(file)); // also when its file is not there yet
+    target = fs.realpathSync(target);
+  } catch { /* no link, or no file behind it */ }
+  try {
+    const fd = fs.openSync(target, 'r+');
+    try { mode = fs.fstatSync(fd).mode & 0o777; } finally { fs.closeSync(fd); }
+  } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const temp = `${target}.${process.pid}-${Date.now()}.tmp`;
+  const fd = fs.openSync(temp, 'wx', mode);
+  try {
+    try {
+      if (mode !== undefined) fs.fchmodSync(fd, mode); // the umask took its part
+      fs.writeFileSync(fd, text);
+      fs.fsyncSync(fd); // some disks report that they are full only here
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(temp, target);
+  } catch (e) {
+    fs.rmSync(temp, { force: true });
+    throw e;
+  }
+}
+
 function changeNotes(dir, body) {
   const scope = body.scope === 'global' ? 'global' : 'project';
-  const lines = readNotes(dir, scope);
+  const lines = readNotes(dir, scope, true);
   const at = lines[body.index];
   if (body.op === 'add') {
     const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
@@ -516,7 +544,7 @@ function changeNotes(dir, body) {
     lines.splice(body.index, 1);
   } else return false;
   fs.mkdirSync(path.dirname(notesFile(dir, scope)), { recursive: true });
-  fs.writeFileSync(notesFile(dir, scope), lines.map((l) => l.raw).join('\n') + '\n');
+  replaceFile(notesFile(dir, scope), lines.map((l) => l.raw).join('\n') + '\n');
   return true;
 }
 

@@ -25,6 +25,8 @@ function tab(dir, root) {
     texts: async () => { await notes.load(ctx); return live.notes.project.map((l) => l.text) },
     add: async (text) => { await press('a'); await notes.render(ctx, el).find((n) => n.t === 'Input').onSubmit(text) },
     remove: async () => { await press('d'); await press('d') },
+    move: async () => { await press('m') },
+    global: async () => { await notes.load(ctx); return live.notes.global.map((l) => l.text) },
   }
 }
 
@@ -68,6 +70,22 @@ test('an old file is picked up, stays as it was, and is not read again once the 
   await b.remove()
   assert.deepEqual([await a.texts(), await b.texts()], [[undefined, 'from before', 'new'], [undefined]]) // deleted stays deleted
   assert.equal(fs.readFileSync(old, 'utf8'), source)
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+// PBq1224b-9: a file of its own that holds no note is still the project's file.
+test('an own file without a note is not taken for none: what was moved or cleared does not come back from the old file', async () => {
+  const dir = tmp(), projects = path.join(dir, 'notes', 'projects'), old = path.join(projects, 'h-my-app.md')
+  fs.mkdirSync(projects, { recursive: true }); fs.writeFileSync(old, '- [ ] from before\n')
+  const a = tab(dir, '/h/my_app'), b = tab(dir, '/h/my-app')
+  const shown = async (t) => (await t.texts()).filter((text) => text !== undefined)
+  assert.deepEqual(await shown(a), ['from before'])
+  await a.move()
+  assert.deepEqual([await shown(a), await a.global()], [[], ['from before']])
+  assert.deepEqual(await shown(b), ['from before']) // the other project has no file of its own yet
+  fs.writeFileSync(path.join(projects, fileOf('/h/my-app')), '') // emptied by hand
+  assert.deepEqual(await shown(b), [])
+  assert.equal(fs.readFileSync(old, 'utf8'), '- [ ] from before\n')
   fs.rmSync(dir, { recursive: true, force: true })
 })
 

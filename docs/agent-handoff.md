@@ -41,7 +41,8 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14`, then the PR (sev medium).
 - PBq1229b-11 (plan count, `claude/pbq1229b-11`, red `8295ae1`, claimed): `gate11`, `gate11m` (mutate.mjs on the changed lines), then the PR.
-Next: -13 (free); -4 after -3; -8 after -6; -9 after -8.
+- PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a`, `gate13b`, then the PR (low).
+Next: -4 after -3; -8 after -6; -9 after -8.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

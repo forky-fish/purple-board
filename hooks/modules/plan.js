@@ -3,25 +3,45 @@
 import { meter } from '../lib/util.js'
 
 const MAX_ITEMS = 60
+const MAX_LEFT = 500
 const STATUS = new Set(['pending', 'in_progress', 'completed'])
 
-// `gone`: tasks of the list that are not in `items` any more, or never were; the count includes them.
-const fresh = () => ({ items: [], gone: { done: 0, open: 0 }, updatedAt: 0, creates: 0 })
+// `gone`: how many tasks of the list are not in `items` any more, or never were; the count includes them, here and in the
+// other views. `left`: [id, done] of the first MAX_LEFT of these, so that a later update still counts.
+const fresh = () => ({ items: [], gone: { done: 0, open: 0 }, left: [], updatedAt: 0, creates: 0 })
+const kind = (done) => (done ? 'done' : 'open')
+
+// A task that left gets another state: true or false for done, null when it is not to be counted there any more.
+function setLeft(d, id, done) {
+  const at = (d.left || []).findIndex((t) => t[0] === id)
+  if (at < 0) return
+  d.gone[kind(d.left[at][1])]--
+  if (done === null) { d.left.splice(at, 1); return }
+  d.gone[kind(done)]++
+  d.left[at][1] = done
+}
 
 // At most MAX_ITEMS stay: the oldest finished ones leave first, then the end of the list is cut.
 function keep(d, items) {
-  const gone = { done: d.gone?.done || 0, open: d.gone?.open || 0 }
+  d.gone = { done: d.gone?.done || 0, open: d.gone?.open || 0 }
+  d.left ||= []
+  const leave = (i) => {
+    const done = i.status === 'completed'
+    d.gone[kind(done)]++
+    if (d.left.length < MAX_LEFT) d.left.push([i.id, done])
+  }
   let over = items.length - MAX_ITEMS
   const kept = items.filter((i) => {
     if (over <= 0 || i.status !== 'completed') return true
     over--
-    gone.done++
+    leave(i)
     return false
   })
-  gone.open += Math.max(0, kept.length - MAX_ITEMS)
+  kept.slice(MAX_ITEMS).forEach(leave)
   d.items = kept.slice(0, MAX_ITEMS)
-  d.gone = gone
 }
+
+const startOver = (d) => { d.gone = null; d.left = [] }
 
 function totals(plan) {
   const { done = 0, open = 0 } = plan.gone || {}
@@ -57,20 +77,26 @@ export default {
     const r = asObject(ev.result?.result)
     if (e.tool === 'TodoWrite') {
       const todos = cleanTodos(e.todos?.length ? e.todos : r.newTodos)
-      d.gone = null
+      startOver(d)
       keep(d, todos.map((t, i) => ({ id: String(i + 1), ...t })))
     } else if (e.tool === 'TaskCreate') {
       d.creates = (d.creates || 0) + 1
       const id = String(r.task?.id ?? d.creates)
       const subject = String(e.subject || r.task?.subject || 'task').slice(0, 200)
+      setLeft(d, id, null)
       keep(d, [...d.items.filter((i) => i.id !== id), { id, content: subject, activeForm: String(e.activeForm || subject).slice(0, 200), status: 'pending' }])
     } else if (e.tool === 'TaskUpdate') {
       if (r.success === false) return
       const id = String(e.taskId)
-      if (e.status === 'deleted') d.items = d.items.filter((i) => i.id !== id)
-      else {
+      if (e.status === 'deleted') {
+        d.items = d.items.filter((i) => i.id !== id)
+        setLeft(d, id, null)
+      } else {
         const item = d.items.find((i) => i.id === id)
-        if (!item) return
+        if (!item) {
+          if (STATUS.has(e.status)) setLeft(d, id, e.status === 'completed')
+          return
+        }
         if (STATUS.has(e.status)) item.status = e.status
         if (e.subject) item.content = String(e.subject).slice(0, 200)
         if (e.activeForm) item.activeForm = String(e.activeForm).slice(0, 200)
@@ -80,7 +106,7 @@ export default {
         const old = d.items.find((i) => i.id === String(t.id))
         return { id: String(t.id), content: String(t.subject || '').slice(0, 200), activeForm: old?.activeForm || String(t.subject || '').slice(0, 200), status: STATUS.has(t.status) ? t.status : 'pending' }
       })
-      d.gone = null
+      startOver(d)
       keep(d, list)
     }
     d.updatedAt = Date.now()

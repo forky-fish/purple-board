@@ -14,12 +14,17 @@ const holdPort = (t) => new Promise((resolve, reject) => {
   s.on('error', reject)
   s.listen(0, '127.0.0.1', () => resolve(s.address().port))
 })
+// A server that comes up ends with its test, also where the test expects none.
+const start = async (t, options) => {
+  const s = await startServer('/', { ...options, env: { ...home, ...options.env } })
+  t.after(() => s.child.kill())
+  return s
+}
 
 test('startServer: a port that another process took meanwhile leads to a new one', async (t) => {
   const held = await holdPort(t), asked = []
   const nextPort = async () => { asked.push(asked.length ? await freePort() : held); return asked.at(-1) }
-  const s = await startServer('/', { env: home, nextPort })
-  t.after(() => s.child.kill())
+  const s = await start(t, { nextPort })
   assert.deepEqual([asked[0], s.port === held, s.port], [held, false, asked.at(-1)])
   assert.match(s.banner, new RegExp(`http://127\\.0\\.0\\.1:${s.port} `))
   assert.equal((await request(s.port, 'GET', '/state', { host: `127.0.0.1:${s.port}` })).status, 200)
@@ -28,7 +33,7 @@ test('startServer: a port that another process took meanwhile leads to a new one
 test('startServer: it gives up after five more tries', async (t) => {
   const held = await holdPort(t)
   let asked = 0
-  await assert.rejects(startServer('/', { env: home, nextPort: async () => { asked++; return held } }), new RegExp(`server exited before it listened: .*port ${held} is in use`))
+  await assert.rejects(start(t, { nextPort: async () => { asked++; return held } }), new RegExp(`server exited before it listened: .*port ${held} is in use`))
   assert.equal(asked, 6)
 })
 
@@ -37,6 +42,6 @@ test('startServer: any other early end fails at once and says why', async (t) =>
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.writeFileSync(hook, "require('net').Server.prototype.listen = function () { process.nextTick(() => this.emit('error', new Error('no such luck'))) }")
   let asked = 0
-  await assert.rejects(startServer('/', { env: { ...home, NODE_OPTIONS: `--require ${hook}` }, nextPort: async () => { asked++; return freePort() } }), /server exited before it listened: session-dock: no such luck/)
+  await assert.rejects(start(t, { env: { NODE_OPTIONS: `--require ${hook}` }, nextPort: async () => { asked++; return freePort() } }), /server exited before it listened: session-dock: no such luck/)
   assert.equal(asked, 1)
 })

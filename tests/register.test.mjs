@@ -196,7 +196,7 @@ test('turn.start and turn.complete: busy flag, digest, saves; subagent events ar
 })
 
 test('loadView: session, usage and git facts, commits since the start head, name from the live session file', async () => {
-  const answers = { ...GIT, 'rev-parse --short HEAD': 'new5678', 'log --oneline -20 old1234..HEAD': 'c2 two\nc1 one' }
+  const answers = { ...GIT, 'rev-parse --short HEAD': 'new5678', 'log --oneline -21 old1234..HEAD': 'c2 two\nc1 one' }
   const t = await boot({
     gitAnswers: answers,
     files: {

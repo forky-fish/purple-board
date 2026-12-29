@@ -17,7 +17,8 @@ export default {
 ```
 
 - `event(ctx, ev)` is called for each thing that happens in the session, whether or not the tab
-  is shown. `ev` is `{ type: 'tool', e, result }` (a finished tool call), `{ type: 'turn', e }`
+  is shown. `ev` is `{ type: 'tool', e, result }` (a finished tool call; `result` is
+  the host's envelope, `{ result, text, isError? }` or `{ deny }` when the call did not run), `{ type: 'turn', e }`
   (a finished turn) or `{ type: 'reset' }`. Use it to record facts.
 - `load(ctx)` is async and runs on refresh (pane open, tab switch, timer, reload key) only
   while the module's tab is the active one. Use it to read files or run commands.

@@ -30,13 +30,13 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#29 merged (`main` `9a53584`). In review: #30 (PBq1229-4), #31 (PBq1229-3), purple-orchestrator #904
-(new row PBq1229-5). brain:1: merge main into the other branches and run the whole suite on the merge; PBq1229-5 may be built now.
+Audit lines: #12-#30 merged (`main` `08c8437`). In review: #31 (PBq1229-3); purple-orchestrator #904
+(row PBq1229-5) is merged. brain:1: merge main into the other branches and run the whole suite on the merge; PBq1229-5 may be built now.
 Before a push check that the branch's PR is still open. Built, PR on a green gate, all in heavy-run (`pb-q1229-` before each name):
 - PBq1229-5, `claude/pbq1229-5` (red `347b228`): `gate30` green; `mut31new` and `mut34old` measure every mutant of the listed lines with the new and
   the old script. New: 19 killed, 12 survived, exactly the listed 12. The PR text waits for the old count (`b2295p.md` in the scratchpad); entries keep `read`.
 - PBq1228-3, `claude/pbq1228-3` (red `a654560`): `gate35` (`gate32` was red: one older test still looked for `--short`, fixed).
-- PBq1229-2, `claude/pbq1229-2` (red `ce608df`): `gate33a`, `gate33b` (17 mutants in two halves). Measured in the real host 2.1.358 with a
+- PBq1229-2, `claude/pbq1229-2` (red `ce608df`): `gate33b` green, `gate33a` running (17 mutants in two halves). Measured in the real host 2.1.358 with a
   throwaway plugin: `$.fs.rename` came with 2.1.333, refuses a link, replaces a read-only file and leaves mode 600; a missing file ends its
   message with "failed: ENOENT"; an unknown call is a TypeError, and a plugin that only names `$.fs.rename` without calling it does not load.
 Worktrees: `~/Workspaces/.worktrees/{pbq122*,pb-orch-row}`, remove after the merge.

@@ -3,12 +3,12 @@
 Goal: work off the free audit lines of purple-board, one pull request each.
 
 ## Now
-Merged: #12-#29. In review: #30 (PBq1229-4), #31 (PBq1229-3), purple-orchestrator #904 (new row PBq1229-5).
+Merged: #12-#30, purple-orchestrator #904. In review: #31 (PBq1229-3).
 Built, no PR yet: PBq1229-5, PBq1228-3, PBq1229-2.
 
 ## Waiting for
-- heavy-run pb-q1229-mut34old, -gate36 (PBq1229-5), -gate35 (PBq1228-3), -gate33a, -gate33b (PBq1229-2)
-- review of #11, #30, #31, purple-orchestrator #904
+- heavy-run pb-q1229-mut34old, -gate36 (PBq1229-5), -gate35 (PBq1228-3), -gate33a (PBq1229-2)
+- review of #11, #31
 
 ## Next
 Open the PRs on green gates. After that every free line is done; four lines wait for the owner.

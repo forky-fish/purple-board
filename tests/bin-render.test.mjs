@@ -220,6 +220,9 @@ test('overview: the away digest and the timeline', () => {
   assert.ok(r.out.includes('\x1b[38;5;141m•\x1b[0m 3 turns')); assert.ok(r.out.includes('\x1b[36mc2\x1b[0m'))
   const bare = overview().text.split('\n')
   assert.ok(bare.includes('• 0 turns, 0 min of work')); assert.ok(bare.every((l) => !l.includes('commits') && !l.includes('files edited') && !l.includes('tests run') && !l.includes('subagents') && l !== 'Timeline'))
+  assert.ok(overview({ commits: Array(20).fill('c') }).text.includes('• 20 commits')); assert.ok(overview({ commits: Array(21).fill('c') }).text.includes('• 20+ commits'))
+  const items = [{ status: 'completed' }], plan = (gone) => overview({ state: { modules: { plan: { items, gone } } } }).text
+  assert.ok(plan().includes('☰ plan 1/1, all done')); assert.ok(plan({ done: 4, open: 0 }).includes('☰ plan 5/5, all done')); assert.match(plan({ done: 4, open: 2 }), /☰ plan 5\/7\n/)
   assert.ok(overview({ commits: ['only'] }).text.includes('• 1 commits')); assert.ok(!overview({ commits: ['only'] }).text.includes('pushed'))
   assert.ok(overview({ state: { modules: { overview: { away: { workMs: 89999 } } } } }).text.includes('1 min of work'))
 })

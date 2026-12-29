@@ -37,6 +37,16 @@ test('project config: relative inside works; absolute, .. and symlink escapes ar
   fs.rmSync(base, { recursive: true, force: true })
 })
 
+test('project config: the path that was checked is the one that is read, also with .. behind a link', async () => {
+  const { base, root, ctx } = setup()
+  fs.mkdirSync(path.join(base, 'deep')); fs.symlinkSync(path.join(base, 'deep'), path.join(root, 'l')) // for the system l/.. is outside
+  const mk = (confine) => fileModule({ id: 'l', title: 'L', file: 'l/../secret.md', confine })
+  assert.equal(await text(mk(true), ctx), ''); assert.equal(ctx.live('l').why, 'No file at l/../secret.md.')
+  fs.writeFileSync(path.join(root, 'secret.md'), 'of the project')
+  assert.equal(await text(mk(true), ctx), 'of the project')
+  assert.equal(await text(mk(false), ctx), 'OUTSIDE') // a path of the person's own config is read as written
+})
+
 test('global config (not confined): absolute and .. paths still work', async () => {
   const { base, ctx } = setup()
   const mk = (file) => fileModule({ id: 'g', title: 'G', file })

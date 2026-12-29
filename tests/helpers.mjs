@@ -10,8 +10,34 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BIN = path.join(ROOT, 'bin', 'session-dock')
 
+// A new folder for a test. All of one process are in one folder, which goes when the process ends, by a signal too.
+// SIGKILL leaves it: the first tmp() of a later process removes it, an hour after its last change at the earliest. Jobs
+// in a pid namespace of their own can share the folder of the machine: an id from another one says nothing here, so
+// the name holds the namespace too, and there the age alone decides, after six hours.
+let run = ''
 export function tmp(prefix = 'sdock-') {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  run ||= startRun(os.tmpdir())
+  return fs.mkdtempSync(path.join(run, prefix))
+}
+
+const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* a later start tries again */ } }
+const gone = (pid) => { try { process.kill(pid, 0); return false } catch (e) { return e.code === 'ESRCH' } }
+
+const pidSpace = () => { try { return fs.readlinkSync('/proc/self/ns/pid').match(/\d+/)[0] } catch { return '0' } } // no /proc: macOS
+
+function startRun(base) {
+  const space = pidSpace()
+  for (const name of fs.readdirSync(base)) {
+    const [, pid, from] = name.match(/^sdock-run-(\d+)-(\d+)-/) ?? [], dir = path.join(base, name)
+    const here = from === space
+    if (!pid || (here && !gone(+pid))) continue
+    const s = fs.lstatSync(dir, { throwIfNoEntry: false })
+    if (s?.isDirectory() && s.uid === process.getuid() && Date.now() - s.mtimeMs > (here ? 1 : 6) * 3600_000) remove(dir)
+  }
+  const dir = fs.mkdtempSync(path.join(base, `sdock-run-${process.pid}-${space}-`))
+  process.on('exit', () => remove(dir))
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => { remove(dir); process.kill(process.pid, signal) })
+  return dir
 }
 
 export function freePort() {

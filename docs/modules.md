@@ -46,7 +46,8 @@ export default {
 1. **The plugin API `$` stays in `hooks/register.js`.** It is only used as `$.noun.event(...)`,
    passed only to functions in that file, and never stored in an object or passed across an
    import. Modules get I/O through the `ctx` closures built by `io($)` in `register.js`;
-   add a closure there when a module needs something new. (The plugin has no file delete.)
+   add a closure there when a module needs something new. (The core deletes files of its own, old
+   session records and temporary ones; modules get no delete.)
 2. **Element props.** `Code` takes `source`, `Markdown` takes `text`. The constructors in `el` take terminal
    sequences and control characters out of every text (tab and line ends stay): the host would refuse the whole pane.
 3. **Token rule.** No hook returns or injects text into the transcript or prompt, and
@@ -84,7 +85,7 @@ Two optional JSON files choose the tabs and their order:
 }
 ```
 
-- A string is a built-in module: `overview`, `plan`, `sessions`, `agents`, `notes`, `artifacts`, `ports`, `card`, `git`.
+- A string is a built-in module: `overview`, `plan`, `sessions`, `agents`, `notes`, `artifacts`, `ports`, `card`, `git`, `help`.
 - `{ id, title, file }` shows a Markdown file (relative to the project root, or absolute).
 - `{ id, title, command }` shows the output of a command given as an argv array (no shell).
   **Command tabs are honoured only in the global config**, so a cloned repository cannot make
@@ -95,7 +96,7 @@ Two optional JSON files choose the tabs and their order:
   that tab's key, live data and `/sdock` name. An entry that breaks a rule is skipped without a
   message; when no entry of a list is valid, the default tabs are shown. A `title` that is not
   text or a number is replaced by the id.
-- Without any config the tabs are `overview, plan, sessions, agents, notes, artifacts, ports, card, git`.
+- Without any config the tabs are `overview, plan, sessions, agents, notes, artifacts, ports, card, git, help`.
 - With many tabs the bar can get wide: when the full titles exceed about 56 columns, inactive
   tabs show their `short` title (the active one always shows the full title), and the bar wraps
   if it still does not fit. Hotkeys `1`..`9` select the first nine tabs.
@@ -117,4 +118,5 @@ that is cut short, by a full disk for example, the file can be left empty or par
 replaced is readable by its owner alone (mode 600, the host's choice); the server keeps the mode. Neither replaces a
 read-only notes file, and neither takes one that cannot be read for an empty one.
 
-State files older than a few weeks are not pruned automatically; delete them by hand.
+At the start of a session the plugin removes the session records (and temporary files next to them) that were not
+written for 30 days. Notes and command files stay until you delete them.

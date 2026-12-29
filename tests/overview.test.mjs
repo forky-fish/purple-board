@@ -129,7 +129,7 @@ test('render meters, trend and cost', () => {
   assert.equal(s.text('cost'), 'cost     $1.00'.replace('1.00', (1.005).toFixed(2)))
   assert.equal(s.by('cost').dimColor, true)
   assert.equal(make().by('cost'), undefined)
-  assert.equal(make().by('m-context').children[3].children[0], '  0%')
+  assert.equal(make().by('m-context').children[3].children[0], '   –')
   s.ev('turn', {}); s.ev('turn', {})
   const spark = s.by('spark')
   assert.equal(spark.children[0].children[0], 'trend   ')

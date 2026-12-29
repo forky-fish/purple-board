@@ -30,12 +30,16 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#23 and #27 merged. In review: #24 (PBq1228-1, tier sec), #25
-(PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), #28 (PBq1224b-9), #29 (test after #21), #30 (PBq1229-4), purple-orchestrator #904 (new row
-PBq1229-5, `mutate.mjs` and listed lines: build it only after #24 to #28). Before a push check that the branch's PR is still open.
-Built, no PR yet: PBq1229-3 (`claude/pbq1229-3` `29be9e8`, on top of #26: PR after its merge, gate `pb-q1229-gate28`; `-gate22r` green,
-60 of 60 repeats; `-gate22`, `-24` and `-26` red: with a mutant the run hung on servers no test ended; `pb-q1229-probe27` compares old and new). Then PBq1228-3 (after PBq1228-1), PBq1229-2 (after PBq1229-1). Worktrees:
-`~/Workspaces/.worktrees/{pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
+Audit lines: #12-#27 merged (`main` `449571c`). In review: #28 (PBq1224b-9), #29 (test after #21), #30 (PBq1229-4), purple-orchestrator #904
+(new row PBq1229-5). brain:1: merge main into the other branches and run the whole suite on the merge; PBq1229-5 may be built now.
+Before a push check that the branch's PR is still open. Built, PR on a green gate, all in heavy-run (`pb-q1229-` before each name):
+- PBq1229-3, `claude/pbq1229-3`, main merged in: `gate28`. `gate22`, `24`, `26` were red: with one mutant the run hung on a server no test
+  ended; `probe27` compares the old and the new state per test file.
+- PBq1229-5, `claude/pbq1229-5` (red `347b228`): `gate30`; `mut31new` and `mut31old` measure every mutant of the listed lines with the new and
+  the old script. Put the counts in the PR and update `docs/survivors.json` (`measured`).
+- PBq1228-3, `claude/pbq1228-3` (red `a654560`): `gate32`. Not claimed: the register did not know the merge of #24 yet.
+- `gate29`: the suites of #28 to #30 on the present `main`; put the result in their texts.
+Then PBq1229-2 (the plugin's own writes, `$.fs.rename`). Worktrees: `~/Workspaces/.worktrees/{pbq122*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and
 called a failed status "Not a git repository". The third version (`febb411`) has had no second reading. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.

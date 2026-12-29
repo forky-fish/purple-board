@@ -118,6 +118,18 @@ test('help: general lines, then every other tab with about and keys; own tab ski
   assert.ok(!out.some((n) => n.key === 'h-help'))
 })
 
+// PBq1229b-5: "local" is a promise that nobody else in the network reaches the port.
+test('parseSs: a port is local only when every address of it is', () => {
+  const at = (...addresses) => parseSs(addresses.map((a) => `LISTEN 0 511 ${a} 0.0.0.0:* users:(("node",pid=42,fd=20))`).join('\n')).map((r) => [r.port, r.local])
+  assert.deepEqual(at('127.0.0.1:3000', '*:3000'), [[3000, false]])
+  assert.deepEqual(at('*:3000', '127.0.0.1:3000'), [[3000, false]])
+  assert.deepEqual(at('127.0.0.1:3000', '192.168.1.5:3000', '[::1]:3000'), [[3000, false]]) // the open one in the middle
+  assert.deepEqual(at('127.0.0.1:3000', '[::1]:3000'), [[3000, true]])
+  assert.deepEqual(at('127.0.0.1:3000', '*:3001'), [[3000, true], [3001, false]]) // another port says nothing about this one
+  assert.deepEqual(at('[::ffff:127.0.0.1]:8080'), [[8080, true]]) // how a dual-stack socket shows 127.0.0.1
+  assert.deepEqual(at('[::ffff:10.0.0.1]:8080'), [[8080, false]])
+})
+
 test('parseSs: port, process, pid, local or open; skips short lines, foreign processes, duplicates', () => {
   const text = [
     'LISTEN 0 4096 127.0.0.1:7777 0.0.0.0:* users:(("node",pid=1234,fd=20))',

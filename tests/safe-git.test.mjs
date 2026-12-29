@@ -629,7 +629,7 @@ function terminalView(f) {
   return { ran: f.ran(), text: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
 }
 const LAZY_CASES = [ // what is missing, the Git tab's view, calls that would start the program there
-  ['HEAD^{tree}', 'status', ['status --short --ignore-submodules=dirty', 'status --porcelain=v1 -b --ignore-submodules=dirty']],
+  ['HEAD^{tree}', 'status', ['status --porcelain --ignore-submodules=dirty', 'status --porcelain=v1 -b --ignore-submodules=dirty']],
   ['HEAD', 'graph', ['log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD', 'log --graph --all --decorate --oneline --color=never -n 60']],
 ]
 

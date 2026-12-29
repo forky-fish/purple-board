@@ -35,7 +35,7 @@ export default {
 | `ctx.live(id)` | volatile object, refilled by `load()` |
 | `ctx.view` | shared live facts: `session`, `usage`, `git`, `commits` |
 | `ctx.state` | the whole saved state (`since`, `head`, `modules`) |
-| `ctx.readFile`, `writeFile`, `exists`, `list`, `run(argv, timeoutMs, cwd, env)`, `agents()` | I/O (files, a command, by default in the project root; `cwd` and `env` optional, `env` is set over the session's environment; the session's agent list). Ask for `git status` only through `gitStatus` in `hooks/lib/util.js`: it switches off the filters of the repository's own config |
+| `ctx.readFile`, `writeFile`, `exists`, `list`, `run(argv, timeoutMs, cwd, env)`, `agents()` | I/O (files, a command, by default in the project root; `cwd` and `env` optional, `env` is set over the session's environment; the session's agent list). Ask for `git status` only through `gitStatus` in `hooks/lib/util.js`: it switches off the filters of the repository's own config. Changes inside a submodule are not shown, only that it stands at another commit; a value git did not give is `null`, not 0 or empty |
 | `ctx.gitConfigCount()` | `GIT_CONFIG_COUNT` of the session, for `gitStatus` |
 | `ctx.reset()`, `ctx.invalidate()`, `ctx.refresh()` | start a new window, redraw, reload the active tab |
 | `ctx.resize({ columns, rows })` | ask for a pane size (columns when docked, rows when inline; `{}` = default); set `ctx.sized = true` and the core gives the size back on the next tab switch. The person's own resizing wins. |

@@ -10,7 +10,7 @@ const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({
 function make({ top = null, find = '', files = {}, root = '/r', status = '## main' } = {}) {
   const calls = [], live = {}, store = {}
   const ctx = {
-    root, calls, invalidated: 0, refreshed: 0, resized: [], sized: false,
+    root, calls, gitConfigCount: async () => undefined, invalidated: 0, refreshed: 0, resized: [], sized: false,
     data: (id, fresh) => (store[id] ??= fresh()), live: (id) => (live[id] ??= {}),
     invalidate: () => { ctx.invalidated++ }, refresh: async () => { ctx.refreshed++; await git.load(ctx) }, resize: async (s) => { ctx.resized.push(s) },
     readFile: async (p) => { if (!(p in files)) throw new Error('ENOENT'); return files[p] },
@@ -18,6 +18,7 @@ function make({ top = null, find = '', files = {}, root = '/r', status = '## mai
       calls.push({ argv, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
       const a = argv.slice(7)
+      if (a[0] === 'config') return { exitCode: 0, stdout: 'command\0log.showsignature\0' } // no filter in any config
       if (a[0] === 'rev-parse') return top ? { exitCode: 0, stdout: top + '\n' } : { exitCode: 128, stdout: '' }
       if (a[0] === 'status') return { exitCode: 0, stdout: status }
       if (a[0] === 'log') return ctx.logFail ? { exitCode: 128, stdout: '' } : { exitCode: 0, stdout: ctx.logOut ?? '* abc1234 one\n* bcd2345 two' }

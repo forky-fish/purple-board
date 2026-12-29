@@ -30,8 +30,9 @@ const S = {
 };
 
 // PB-3: external strings (card, git output, session state) must not carry terminal control
-// sequences. Drop C0 (except newline and tab), DEL and C1 characters before any styling.
-const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+// sequences. Drop C0 (except newline and tab), DEL and C1 characters before any styling, and the
+// bidirectional controls (U+202A-202E, U+2066-2069), which show text in another order than it is stored.
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g;
 function clean(s) {
   return String(s).replace(CONTROL, '');
 }
@@ -151,23 +152,103 @@ function renderMarkdown(md, width) {
 // The same list as SAFE_GIT in hooks/lib/util.js; this script is CommonJS and cannot import it, so
 // tests/safe-git.test.mjs compares the two.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
-function git(dir, args) {
+// PBq1228-2: no git call fetches a missing object of a partial clone; the same as SAFE_ENV in hooks/lib/util.js.
+const SAFE_ENV = { GIT_NO_LAZY_FETCH: '1' };
+
+// PBq1228-1: `git status` runs the clean filter an attribute names for a changed file, and a repository's own config
+// can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
+// program) and those of the scopes local and worktree are switched off for the status call. They go through the
+// environment because `-c` splits a name at its first `=`. Filters of the global or system config (git-lfs) stay on.
+// Copies of the functions in hooks/lib/util.js; tests/safe-git.test.mjs compares them.
+const CONFIG_LIST = ['config', '--list', '--show-scope', '--includes', '-z'];
+
+// Names of the filters in the repository's own config; null when the status must not run:
+// - the list is not whole. It ends with an entry of SAFE_GIT, so an answer without that is no answer;
+// - a name is no valid text (it arrives with U+FFFD), so it cannot be handed back to git;
+// - the repository adds a program to the person's own git-lfs (lfs.extension.<name>), which no filter entry stops.
+//   git-lfs reads the config line by line, so a line inside a value counts too: any mention of it is enough.
+// The last part of a key is compared without regard to case: git cuts a section name at a NUL byte, and
+// `[filter "x.CLEAN<NUL>"]` then adds its value to an existing filter.x.clean.
+// Any other global filter that takes a program from the repository's config is not covered.
+function ownFilters(list) {
+  const parts = list.split('\0');
+  const names = new Set();
+  let whole = false;
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const scope = parts[i], entry = parts[i + 1], key = entry.split('\n', 1)[0]; // <key>\n<value>
+    if (scope === 'command' && key === 'log.showsignature') whole = true;
+    if (scope !== 'local' && scope !== 'worktree') continue;
+    if (/lfs\.extension\./i.test(entry)) return null;
+    const m = key.match(/^filter\.([^]*)\.(?:clean|process)$/i);
+    if (!m) continue;
+    if (m[1].includes('\ufffd')) return null;
+    names.add(m[1]);
+  }
+  return whole ? [...names] : null;
+}
+
+// Environment of a status call without these filters. `count`: GIT_CONFIG_COUNT so far, whose entries stay.
+// The status must not write the index (GIT_OPTIONAL_LOCKS): with a filter off it would record files as unchanged
+// that are changed for the person's own git.
+function filtersOff(names, count) {
+  const env = { GIT_OPTIONAL_LOCKS: '0' };
+  let n = Number(count) || 0;
+  for (const name of names) {
+    for (const [key, value] of [['clean', ''], ['process', ''], ['required', 'false']]) {
+      env['GIT_CONFIG_KEY_' + n] = `filter.${name}.${key}`;
+      env['GIT_CONFIG_VALUE_' + n++] = value;
+    }
+  }
+  if (names.length) env.GIT_CONFIG_COUNT = String(n);
+  return env;
+}
+
+// `list` was read with that environment: did git take every entry? One that does not know GIT_CONFIG_COUNT ignores it.
+function areOff(list, names) {
+  const parts = list.split('\0');
+  const given = new Set(parts.filter((_, i) => i % 2 && parts[i - 1] === 'command'));
+  return names.every((name) => ['clean\n', 'process\n', 'required\nfalse'].every((entry) => given.has(`filter.${name}.${entry}`)));
+}
+
+// What a view says about them. The names are the repository's text: no control, direction or invisible characters.
+function filterNote(names) {
+  if (!names.length) return '';
+  const shown = names.slice(0, 3).map((n) => '"' + n.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 40) + '"');
+  return 'repository filters off: ' + shown.join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+}
+
+function runGit(dir, args, env) {
+  return execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env, ...SAFE_ENV } });
+}
+function git(dir, args, env) {
   try {
-    return clean(execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim();
+    return clean(runGit(dir, args, env)).trim();
   } catch {
     return null;
   }
+}
+
+// The only `git status` of this script; the same steps as gitStatus in hooks/lib/util.js. dirty: null = not read.
+function gitStatus(dir) {
+  const list = (env) => { try { return runGit(dir, CONFIG_LIST, env); } catch { return ''; } };
+  const names = ownFilters(list());
+  if (!names) return { dirty: null, off: [] };
+  const env = filtersOff(names, process.env.GIT_CONFIG_COUNT);
+  if (names.length && !areOff(list(env), names)) return { dirty: null, off: [] };
+  const out = git(dir, ['status', '--porcelain', '--ignore-submodules=dirty'], env);
+  return { dirty: out === null ? null : out.split('\n').filter(Boolean).length, off: names };
 }
 
 function liveFacts(dir, width) {
   const branch = git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (branch === null) return [];
   const last = git(dir, ['log', '-1', '--format=%h %s (%cr)']) || '-';
-  const dirty = (git(dir, ['status', '--porcelain']) || '').split('\n').filter(Boolean).length;
+  const { dirty, off } = gitStatus(dir);
   const out = ['', `${S.grey}${'─'.repeat(width)}${S.reset}`, `${S.bold}${S.purple}Live${S.reset}`];
   out.push(...wrap(`${S.grey}branch:${S.reset} ${S.cyan}${branch}${S.reset}`, width, '  '));
   out.push(...wrap(`${S.grey}last:${S.reset} ${last}`, width, '  '));
-  out.push(`${S.grey}uncommitted:${S.reset} ${dirty ? `${S.yellow}${dirty}${S.reset}` : `${S.green}0${S.reset}`}`);
+  out.push(`${S.grey}uncommitted:${S.reset} ${dirty === null ? `${S.yellow}status not read${S.reset}` : dirty ? `${S.yellow}${dirty}${S.reset}` : `${S.green}0${S.reset}`}`);
+  if (off.length) out.push(...wrap(`${S.yellow}${filterNote(off)}${S.reset}`, width, '  '));
   return out;
 }
 
@@ -240,7 +321,8 @@ function stateOverview(record, width) {
   const out = [`${dot} ${S.bold}${S.purple}${se.name || 'session'}${S.reset} ${S.grey}${se.model || ''}${S.reset}`];
   if (g.branch !== undefined && g.branch !== null) {
     const sync = g.ahead || g.behind ? ` ↑${g.ahead || 0} ↓${g.behind || 0}` : '';
-    out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : 'clean'}`);
+    out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : g.dirty === null ? 'status not read' : 'clean'}`);
+    if (g.filterNote) out.push(...wrap(`${S.yellow}${g.filterNote}${S.reset}`, width, '  '));
   }
   const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [label(r.kind), r.percentUsed])].filter(([, p]) => p >= 85);
   if (hot.length) out.push(`${esc('1;7;31')} ⚠ ${hot.map(([l, p]) => `${l} ${Math.round(p)}%`).join(' · ')} ${S.reset}`);
@@ -301,7 +383,9 @@ function watch(dir) {
   };
   draw();
   const file = cardPath(dir);
-  try { fs.watch(path.dirname(file), { persistent: true }, () => setTimeout(draw, 100)); } catch { /* polling below */ }
+  // One save is several events, and each draw runs git: wait until 100 ms pass without a further event.
+  let pending;
+  try { fs.watch(path.dirname(file), { persistent: true }, () => { clearTimeout(pending); pending = setTimeout(draw, 100); }); } catch { /* polling below */ }
   setInterval(draw, REFRESH_MS);
   process.stdout.on('resize', draw);
 }
@@ -352,6 +436,10 @@ function guardRequest(req, port) {
 function serve(dir) {
   const http = require('http');
   const port = Number(process.env.SESSION_DOCK_PORT || 7777);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) { // listen would throw, before there is an 'error' event
+    console.error(`session-dock: SESSION_DOCK_PORT is no port number: ${JSON.stringify(process.env.SESSION_DOCK_PORT)}`);
+    process.exit(1);
+  }
   const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'));
   const server = http.createServer((req, res) => {
     const refused = guardRequest(req, port);

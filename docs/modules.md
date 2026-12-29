@@ -48,7 +48,8 @@ export default {
    import. Modules get I/O through the `ctx` closures built by `io($)` in `register.js`;
    add a closure there when a module needs something new. (The core deletes files of its own, old
    session records and temporary ones; modules get no delete.)
-2. **Element props.** `Code` takes `source`, `Markdown` takes `text`.
+2. **Element props.** `Code` takes `source`, `Markdown` takes `text`. The constructors in `el` take terminal
+   sequences and control characters out of every text (tab and line ends stay): the host would refuse the whole pane.
 3. **Token rule.** No hook returns or injects text into the transcript or prompt, and
    `tool.call` results pass through unchanged. Modules never touch the model's context.
 4. **The dock never breaks a session.** Every hook is wrapped in try/catch and ignores

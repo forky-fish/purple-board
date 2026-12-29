@@ -140,3 +140,14 @@ test('clock: local HH:MM with zero padding', () => {
   assert.equal(u.clock(new Date(2026, 0, 2, 23, 59).getTime()), '23:59')
   assert.equal(u.clock(new Date(2026, 0, 2, 10, 10).getTime()), '10:10')
 })
+
+test('printable: sequences go as a whole, what is left of control characters goes too, other values stay', () => {
+  const E = '\x1b'
+  for (const [text, want] of [
+    [`a${E}b`, 'ab'], [`end${E}`, 'end'], [`${E}[3`, '[3'], // no whole sequence: only the ESC itself goes
+    [`${E}[1;38;5;141mx${E}[m`, 'x'], [`${E}[?25lx${E}[2 q`, 'x'], [`x${E}(B${E}[m`, 'x'], // tput sgr0
+    [`${E}]0;title\x07x`, 'x'], [`${E}]8;;u${E}\\x`, 'x'], ['a\tb\r\nc', 'a\tb\r\nc'], ['\x00\x08\x0b\x0c\x0e\x1f\x7f\x80\x9f', ''], ['ä – \u00a0☑', 'ä – \u00a0☑'],
+  ]) assert.equal(u.printable(text), want, JSON.stringify(text))
+  const f = () => {}
+  assert.deepEqual([u.printable(f), u.printable(3), u.printable(undefined), u.printable(null)], [f, 3, undefined, null])
+})

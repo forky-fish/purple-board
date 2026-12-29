@@ -38,8 +38,9 @@ A gate runs the red commit first: its `not ok` lines are wanted, only the part "
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a` 9 of 10 (one timeout, moved to `gate1c`), `gate1c`, `gate1d`. Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. Main `fc60f4b` is in it (also in -6, -10).
-Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 (medium: tests leave folders in `/tmp`, build it first) in purple-orchestrator #937, in review.
+Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, in review.
 - PBq1229b-10 (docs, `claude/pbq1229b-10`): `gate10`. PBq1229-6 (one test, `claude/pbq1229-6`): `pb-q1229-gate6`, the run queued at 18:13. Claim both too.
+- PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14`, then the PR (sev medium). Row in purple-orchestrator #937.
 Next: -4 after -3; -8 after -6; -9 after -8.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),

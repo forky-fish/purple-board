@@ -38,7 +38,9 @@ Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 an
 A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE` in the log); then a register line for it.
 `suite4` green: #43, #44, #45 each on `main` `73392ac` (told brain:1).
 Register lines to write (one PR in purple-orchestrator, with the unstable test when it has a name), from the review of #41: N1 the rule test does not notice `mkdirSync` right below `tmpdir()`; N2 `remove` stops at the first error (a read-only folder with content) and leaves the rest; N4 SIGKILL on `mutate.mjs` leaves `sd-mutate-*`.
-Next: -9 after -8; -12 after -1.
+- PBq1229b-9 (the card in the page, `claude/pbq1229b-9`, red `3c69def`, on top of -8): `pb-q1229b-gate9`; its PR only after the merge of #47.
+- purple-orchestrator #955: register lines -15 (test folders) and -16 (a table row with an option is dropped in the terminal view), in review.
+Next: -12 after -1; -15 when #955 is merged; -16 after -9.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

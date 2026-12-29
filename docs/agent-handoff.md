@@ -30,7 +30,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#38 merged (`main` `ec0d48c`; #38 still wants a look in a real browser). In review: #39 (PBq1229-6), #40 (PBq1229b-10),
+Audit lines: #12-#38 merged (`main` `ec0d48c`; #38 still wants a look in a real browser). In review: #39 (PBq1229-6), #40 (PBq1229b-10), #41 (PBq1229b-14),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 - PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n` green, `gate6o` green for agents.js, `gate6q` green for file.js (18 of 18); the comment-only control fell once in `gate6o`, six suite runs in `gate6p` were all green, so the test is not named (mutate.mjs on the changed
   lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). #38 is merged: PR when `suite3` (whole suite on the new `main` for -6, -11, -10, PBq1229-6) is green.
@@ -39,7 +39,6 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a` 9 of 10 (one timeout, moved to `gate1c`), `gate1c`, `gate1f` (`gate1e`: suite 285/285, but the comment-only control fell, an unstable test; handmut90 names it now). Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. Main `fc60f4b` is in it (also in -6, -10).
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
-- PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14` green (264/264, 11/11); `gate14l` measures what one suite run leaves, then the PR (sev medium).
 - PBq1229b-11 (plan count, `claude/pbq1229b-11`, red `8295ae1`, claimed): `gate11m` green, `gate11` one survivor, test added in `3811b73`: `gate11b`, then the PR.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`: `gate13c`, `gate13d`, then the PR (low).
 - PBq1229b-4 (the chosen session, `claude/pbq1229b-4`, red `c38dd7f`; not claimed yet, the register had not seen the merge of #38): `gate4`. Overlaps with -1 in the timer of `hooks/register.js`: the second one to merge puts `openedAt` into `open()` and the check into `start()`, and two tests of -1 write `{"reset":1}`.

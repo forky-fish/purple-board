@@ -74,3 +74,13 @@ test('a mutant of a line in docs/survivors.json is judged by the real tests, not
   fs.writeFileSync(path.join(dir, 'b.mjs'), line.replace('??', '||') + '\n')
   assert.equal(listTest(), 1)
 })
+
+test('what the tests leave in the temporary folder goes with every run, also after a time limit', (t) => {
+  const dir = tmp(t), base = tmp(t), seen = path.join(tmp(t), 'seen')
+  project(dir, `import fs from 'node:fs'\nimport os from 'node:os'\nfs.appendFileSync(${JSON.stringify(seen)}, fs.readdirSync(os.tmpdir()).length + ' ' + os.tmpdir() + '\\n'); fs.mkdirSync(os.tmpdir() + '/sdock-left')\nif (!yes) while (true);`)
+  const r = run(dir, ['a.mjs', '--jobs', '1', '--timeout-ms', '4000'], { TMPDIR: base })
+  assert.match(r.out, /a\.mjs: 2 mutants, 1 killed, 0 survived, 1 timeout/, r.err)
+  assert.deepEqual(fs.readdirSync(base), [])
+  const runs = fs.readFileSync(seen, 'utf8').trim().split('\n'); assert.equal(runs.length, 4)
+  assert.ok(runs.every((l) => l.startsWith('0 ' + base + '/')), runs.join(', ')) // empty at the start of every run
+})

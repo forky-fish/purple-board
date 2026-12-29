@@ -787,6 +787,52 @@ test('a reset asked for before the session was opened again does nothing, one fr
   t.api.fs.set(file, JSON.stringify({ reset: Date.now() })); await tick(); assert.ok(since() > before)
 })
 
+test('the id changes while the model is read: the old record keeps its own number of turns', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  for (const call of ['model', 'turns']) {
+    const real = t.api.$.session[call]; t.api.state.sessionId = 'sid'
+    t.api.$.session[call] = async () => { t.api.state.sessionId = 'two'; return real() }
+    await t.api.log.timers[0].fn(); t.api.$.session[call] = real
+    assert.equal(recordOf(t.api, 'sid').view.session.turns, 7, call)
+  }
+})
+
+test('to another session and back while its start is still under way: the answer of that moment stays', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.fs.read; let go
+  t.api.$.fs.read = async (p) => { if (p.includes('/two.json')) await new Promise((r) => { go = r }); return real(p) }
+  t.api.state.sessionId = 'two'; const drawing = pane(t); await settle(); assert.ok(go) // the start of "two" hangs
+  t.api.state.sessionId = 'sid'; const usage = t.api.$.session.usage; let on
+  t.api.$.session.usage = async () => { await new Promise((r) => { on = r }); return usage() }
+  const answer = turn(t, 'while two starts'); await settle()
+  t.api.$.session.usage = usage; go(); await drawing; await pane(t); on(); await answer; await settle()
+  await turn(t, 'after'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'while two starts', 'after'])
+})
+
+test('two saves that overtake each other around a change of the session: the later answer stays', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const write = t.api.$.fs.write, held = []
+  t.api.$.fs.write = (p, text) => (p.includes('/sid.json') ? new Promise((r) => held.push(() => r(write(p, text)))) : write(p, text))
+  const answer = turn(t, 'two'); await settle(); assert.equal(held.length, 1)
+  t.api.state.sessionId = 'two'; const other = t.fire('turn.start'); await settle(); assert.equal(held.length, 2)
+  const early = JSON.parse(t.api.fs.get('/h/.claude/session-dock/sessions/sid.json')); held[1](); held[0](); await Promise.all([answer, other])
+  t.api.$.fs.write = write; t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(early)) // the older text came last
+  t.api.state.sessionId = 'sid'; await turn(t, 'three'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'two', 'three'])
+})
+
+test('back in a session that another process went on with: its record counts, late work of before does not', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const usage = t.api.$.session.usage; let on
+  t.api.$.session.usage = async () => { await new Promise((r) => { on = r }); return usage() }
+  const late = t.api.log.timers[0].fn(); await settle(); assert.ok(on); t.api.$.session.usage = usage
+  t.api.state.sessionId = 'two'; await turn(t, 'two')
+  const rec = recordOf(t.api, 'sid'); rec.updatedAt = Date.now() + 1; rec.state.modules.overview.timeline.push({ at: Date.now(), text: 'elsewhere' })
+  t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(rec))
+  t.api.state.sessionId = 'sid'; await t.fire('turn.start'); on(); await late
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'elsewhere'])
+  await turn(t, 'three'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'elsewhere', 'three'])
+})
+
 test('a moved root: folder, tabs and live data are read again, the digest and the head stay', async () => {
   const t = await boot({ gitAnswers: GIT, open: true, files: { '/other/.claude/dock.json': '{"tabs":["git",{"id":"todo","file":"TODO.md"}]}', '/other/TODO.md': 'other list' } })
   await t.fire('session.start'); await turn(t, 'one'); await t.fire('command.run', { args: 'plan' }, { command: 'sdock' })

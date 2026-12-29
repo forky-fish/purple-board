@@ -10,7 +10,7 @@ const NOW = () => Date.now()
 const servers = []
 after(() => { for (const s of servers) s.kill() })
 
-async function start({ records = [], live = [], card } = {}) {
+async function start({ records = [], live = [], card, env = {}, limit = false } = {}) {
   const base = tmp('sdock-srv-')
   const home = path.join(base, '.claude', 'session-dock'), proj = path.join(base, 'proj')
   fs.mkdirSync(path.join(home, 'sessions'), { recursive: true }); fs.mkdirSync(path.join(base, '.claude', 'sessions'), { recursive: true }); fs.mkdirSync(path.join(proj, '.claude'), { recursive: true })
@@ -19,7 +19,11 @@ async function start({ records = [], live = [], card } = {}) {
   for (const r of records) { const full = rec(typeof r === 'function' ? r(proj) : r); fs.writeFileSync(path.join(home, 'sessions', full.view.session.id + '.json'), JSON.stringify(full)) }
   live.forEach((l, i) => fs.writeFileSync(path.join(base, '.claude', 'sessions', i + '.json'), typeof l === 'string' ? l : JSON.stringify(l)))
   const port = await freePort()
-  const child = spawn(process.execPath, [BIN, 'serve', proj], { env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] })
+  const options = { env: { ...process.env, ...env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] }
+  // limit: no file of this server grows over 1 KiB, a write stops there with an error as on a full disk
+  const child = limit
+    ? spawn('bash', ['-c', `trap '' XFSZ; ulimit -f 1; exec "$@"`, 'bash', process.execPath, BIN, 'serve', proj], options)
+    : spawn(process.execPath, [BIN, 'serve', proj], options)
   servers.push(child)
   const banner = await new Promise((resolve, reject) => {
     child.stdout.once('data', (d) => resolve(String(d)))
@@ -80,7 +84,7 @@ test('serve /sessions: rows joined with live files, order, names and models; cur
   s.stop()
 })
 
-const { notePath } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js')) // the plugin's name for the file
+const { notePath, slug } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js')) // the plugin's name for the file
 const noteFile = (s, scope) => notePath({ dir: s.home, root: s.proj }, scope)
 
 test('serve /notes: add, toggle, delete with the shown text; wrong text or index changes nothing', async () => {
@@ -208,6 +212,75 @@ test('serve /notes: JSON that is no object changes nothing and is no server erro
     const r = await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, body)
     assert.deepEqual([r.status, JSON.parse(r.body)], [200, { project: [], global: [] }], body)
   }
+  s.stop()
+})
+
+// PBq1229-1: a change that fails leaves the notes as they were.
+const notesOf = (s, scope) => notePath({ dir: s.home, root: s.proj }, scope)
+const put = (file, text, mode) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); if (mode) fs.chmodSync(file, mode) }
+const names = (file) => fs.readdirSync(path.dirname(file)).sort()
+
+test('serve /notes: a write that stops half way answers 500 and loses no old note', async () => {
+  const s = await start({ limit: true })
+  const old = Array.from({ length: 60 }, (_, i) => `- [ ] note number ${i} with some words\n`).join('')
+  for (const scope of ['project', 'global']) {
+    const file = notesOf(s, scope)
+    put(file, old)
+    const before = names(file)
+    for (const change of [{ op: 'add', text: 'one more' }, { op: 'toggle', index: 0, text: 'note number 0 with some words' }]) {
+      const r = await s.post('/notes', { ...change, scope })
+      assert.deepEqual([r.status, fs.readFileSync(file, 'utf8') === old, names(file)], [500, true, before], scope + ' ' + change.op)
+      assert.match(JSON.parse(r.body).error, /EFBIG/)
+    }
+    assert.equal((await s.parse('/notes'))[scope].length, 60)
+    put(file, '- [ ] short\n') // the same server still writes what fits
+    assert.deepEqual([(await s.post('/notes', { op: 'add', scope, text: 'fits' })).status, fs.readFileSync(file, 'utf8')], [200, '- [ ] short\n- [ ] fits\n'])
+    assert.deepEqual(names(file), before)
+  }
+  s.stop()
+})
+
+test('serve /notes: a notes file that cannot be read is not taken for an empty one', async () => {
+  const dir = tmp('sdock-deny-'), hook = path.join(dir, 'hook.cjs'), deny = path.join(dir, 'deny')
+  fs.writeFileSync(hook, `const fs = require('fs'), real = fs.readFileSync
+fs.readFileSync = (p, ...rest) => {
+  if (/(-[0-9a-f]{8}|global)\\.md$/.test(String(p)) && fs.existsSync(${JSON.stringify(deny)})) throw Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' })
+  return real(p, ...rest)
+}`)
+  const s = await start({ env: { NODE_OPTIONS: `--require ${hook}` } })
+  // the file from before the hash can be read: it must not stand in for the unreadable one either
+  put(path.join(s.home, 'notes', 'projects', slug(s.proj) + '.md'), '- [ ] from before\n')
+  for (const scope of ['project', 'global']) {
+    const file = notesOf(s, scope)
+    put(file, '- [ ] mine\n')
+    const before = names(file)
+    fs.writeFileSync(deny, '')
+    const r = await s.post('/notes', { op: 'add', scope, text: 'new' })
+    assert.deepEqual([r.status, fs.readFileSync(file, 'utf8'), names(file)], [500, '- [ ] mine\n', before], scope)
+    assert.match(JSON.parse(r.body).error, /EACCES/)
+    assert.equal((await s.get('/notes')).status, 200) // the page keeps its list
+    fs.rmSync(deny)
+    assert.deepEqual([(await s.post('/notes', { op: 'add', scope, text: 'new' })).status, fs.readFileSync(file, 'utf8')], [200, '- [ ] mine\n- [ ] new\n'], scope)
+  }
+  s.stop(); fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('serve /notes: a change keeps the mode of the file, a link and a file that is read-only', async (t) => {
+  const s = await start()
+  const add = async (text) => (await s.post('/notes', { op: 'add', scope: 'global', text })).status
+  const file = notesOf(s, 'global'), mode = (f) => (fs.statSync(f).mode & 0o777).toString(8)
+  for (const m of [0o600, 0o666]) { // 666: more than the usual umask leaves
+    put(file, '- [ ] a\n', m)
+    assert.deepEqual([await add('b'), mode(file), names(file)], [200, m.toString(8), ['global.md']])
+  }
+  fs.rmSync(file)
+  const target = path.join(s.base, 'elsewhere', 'mine.md')
+  put(target, '- [ ] linked\n'); fs.symlinkSync('../../../elsewhere/mine.md', file)
+  assert.deepEqual([await add('b'), fs.lstatSync(file).isSymbolicLink(), fs.readFileSync(target, 'utf8'), names(target)], [200, true, '- [ ] linked\n- [ ] b\n', ['mine.md']])
+  fs.rmSync(target) // a link whose file is not there yet
+  assert.deepEqual([await add('c'), fs.lstatSync(file).isSymbolicLink(), fs.readFileSync(target, 'utf8')], [200, true, '- [ ] c\n'])
+  fs.rmSync(file); put(file, '- [ ] fixed\n', 0o444)
+  if (process.getuid?.() !== 0) assert.deepEqual([await add('d'), fs.readFileSync(file, 'utf8'), names(file)], [500, '- [ ] fixed\n', ['global.md']])
   s.stop()
 })
 

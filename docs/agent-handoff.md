@@ -29,12 +29,12 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#16 and #18 merged. In review: #17 (PBQ2-3), #19-#22 (PBq1224b-4, -5, -6, -8), purple-orchestrator #885 (new rows
+Audit lines: #12-#16 and #18 merged. In review: #17 (PBQ2-3), #19-#22 (PBq1224b-4, -5, -6, -8), #23 (PBq1224b-7), purple-orchestrator #885 (new rows
 PBq1224b-9 and PBQ2-5 from the reviews of #15 and #16; claim them once it is merged and the register is rebuilt).
-Pushed, no PR yet: `claude/pbq1228-1` (`febb411`), `claude/pbq1228-2` (`e8fbc02`, PR base is `claude/pbq1228-1`), `claude/pbq1224b-7` (`18e3c17`).
+Pushed, no PR yet: `claude/pbq1228-1` (`febb411`), `claude/pbq1228-2` (`e8fbc02`, PR base is `claude/pbq1228-1`).
 Gates in heavy-run: `pb-q1229-gate19` (#17, #19-#22 on `main` `412b57c`, mutants of #17; replaces the red `-gate15`, which had one wrong
 test of PBq1228-2 and one equivalent mutant), `-gate13v` and `-gate13w` (PBq1228-1, two halves of the mutants), `-mut8a` and `-mut8b` (`mutate.mjs` on
-`hooks/lib/util.js`), `-gate18` (PBq1228-2), `-gate17` (PBq1224b-7). On green open the PRs and
+`hooks/lib/util.js`), `-gate18` (PBq1228-2). On green open the PRs and
 request the review (PBq1228: tier sec). New row PBq1228-3 (older display faults): purple-orchestrator #886. Worktrees:
 `~/Workspaces/.worktrees/{pbq2-3,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the

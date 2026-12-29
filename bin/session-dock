@@ -455,7 +455,7 @@ function serve(dir) {
     const url = req.url.split('?')[0];
     if (url === '/state') {
       const record = readState(dir), card = readCard(dir);
-      return json(200, record ? { ...record, card: card.text ?? card.refused ?? '' } : {});
+      return json(200, record ? { ...record, card: clean(card.text ?? card.refused ?? '') } : {});
     }
     if (url === '/sessions') return json(200, { rows: sessionRows(), current: (readState(dir) || { view: { session: {} } }).view.session.id });
     if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(dir));

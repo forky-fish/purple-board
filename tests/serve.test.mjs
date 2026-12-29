@@ -3,8 +3,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { BIN, tmp, freePort, request, writeRecord } from './helpers.mjs'
+import { tmp, request, startServer, writeRecord } from './helpers.mjs'
 
 let child, port, home, proj
 const json = { 'content-type': 'application/json' }
@@ -12,18 +11,11 @@ const note = JSON.stringify({ op: 'add', scope: 'global', text: 'planted' })
 const notesFile = () => path.join(home, 'notes', 'global.md')
 
 before(async () => {
-  home = tmp(); proj = tmp('sdock-proj-'); port = await freePort()
+  home = tmp(); proj = tmp('sdock-proj-')
   writeRecord(home, { v: 2, updatedAt: Date.now(), view: { session: { id: 's1', cwd: proj, name: 'n' } }, state: {} })
-  child = spawn(process.execPath, [BIN, 'serve', proj], {
-    env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  await new Promise((resolve, reject) => { // a server that never listens fails the run instead of hanging it
-    child.stdout.once('data', resolve)
-    child.once('exit', () => reject(new Error('server exited before it listened')))
-    setTimeout(() => reject(new Error('server did not start')), 8000).unref()
-  })
+  ;({ child, port } = await startServer(proj, { env: { SESSION_DOCK_HOME: home } }))
 })
-after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(proj, { recursive: true, force: true }) })
+after(() => { child?.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(proj, { recursive: true, force: true }) })
 
 const own = () => `127.0.0.1:${port}`
 

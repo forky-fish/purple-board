@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { BIN, ROOT, tmp, freePort, request } from './helpers.mjs'
+import { BIN, ROOT, tmp, request, startServer } from './helpers.mjs'
 
 const NOW = () => Date.now()
 const servers = []
@@ -18,18 +18,8 @@ async function start({ records = [], live = [], card, env = {}, limit = false } 
   const rec = (r) => ({ v: 2, updatedAt: NOW(), state: {}, ...r, view: { usage: {}, git: {}, commits: [], ...r.view, session: { cwd: proj, ...r.view?.session } } })
   for (const r of records) { const full = rec(typeof r === 'function' ? r(proj) : r); fs.writeFileSync(path.join(home, 'sessions', full.view.session.id + '.json'), JSON.stringify(full)) }
   live.forEach((l, i) => fs.writeFileSync(path.join(base, '.claude', 'sessions', i + '.json'), typeof l === 'string' ? l : JSON.stringify(l)))
-  const port = await freePort()
-  const options = { env: { ...process.env, ...env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] }
-  // limit: no file of this server grows over 1 KiB, a write stops there with an error as on a full disk
-  const child = limit
-    ? spawn('bash', ['-c', `trap '' XFSZ; ulimit -f 1; exec "$@"`, 'bash', process.execPath, BIN, 'serve', proj], options)
-    : spawn(process.execPath, [BIN, 'serve', proj], options)
+  const { child, port, banner } = await startServer(proj, { env: { ...env, SESSION_DOCK_HOME: home }, limit })
   servers.push(child)
-  const banner = await new Promise((resolve, reject) => {
-    child.stdout.once('data', (d) => resolve(String(d)))
-    child.once('exit', () => reject(new Error('server exited before it listened')))
-    setTimeout(() => reject(new Error('server did not start')), 8000).unref()
-  })
   const json = { host: `127.0.0.1:${port}`, 'content-type': 'application/json' }
   const get = (url) => request(port, 'GET', url, { host: json.host })
   const post = (url, body) => request(port, 'POST', url, json, JSON.stringify(body))
@@ -289,7 +279,8 @@ async function failing(port) {
   const child = spawn(process.execPath, [BIN, 'serve', ROOT], { env: { ...process.env, SESSION_DOCK_HOME: '/nonexistent', SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
   servers.push(child)
   let out = '', err = ''
-  child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { err += d })
+  child.stdout.on('data', (d) => { out += d; child.kill() }) // it listens after all: end it, or the test waits for ever
+  child.stderr.on('data', (d) => { err += d })
   const code = await new Promise((resolve) => child.once('close', resolve))
   return { code, out, err }
 }

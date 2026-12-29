@@ -13,7 +13,8 @@ and project folder; they never touch `~/.claude/session-dock`.
 the orchestrator's `docs/mutation-contract.md` (baseline first, neutral control, killed/survived/timeout/invalid).
 Survivors that no test should kill go into `docs/survivors.json`; `tests/survivors.test.mjs` fails on a stale line, so `mutate.mjs`
 counts every mutant of a listed line as killed, an equivalent one too (seen 2026-12-29, not fixed).
-Never mutate code that sends signals or deletes: here that is `killGroup` and its callers in `scripts/mutate.mjs`.
+Never mutate code that sends signals or deletes: here that is `killGroup` and its callers in `scripts/mutate.mjs`,
+`pruneRecords` and `replaceFile` in `hooks/register.js`, and `startRun` in `tests/helpers.mjs` once #41 is merged (its mutants ran only in a clone with a temporary folder of its own).
 Round H1 (2026-12-24), kill rate before the round -> now (`--jobs 8`, base operators; `--negate` and `--extra` also run):
 
 | module | before | now |
@@ -30,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#39 merged (`main` `6475aae`; #38 was checked in Firefox by brain:2). In review: #40 (PBq1229b-10), #41 (PBq1229b-14), #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium),
+Audit lines: #12-#40 merged (`main` `e77bba2`; #38 was checked in Firefox by brain:2). In review: #41 (PBq1229b-14), #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`, one mutant showed needless code, taken out in `4480946`: `gate13d`, `gate13e`, then the PR (low).

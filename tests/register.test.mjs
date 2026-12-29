@@ -16,12 +16,12 @@ const el = { Box: (p) => ({ t: 'Box', ...p }), Text: (p) => ({ t: 'Text', ...p }
 function fakeApi({ files = {}, gitAnswers = {}, open = false, usage, root = '/proj', sessionId = 'sid' } = {}) {
   const fs = new Map(Object.entries(files))
   const log = { writes: [], opens: [], closes: [], invalidates: 0, registered: [], timers: [], runs: [] }
-  const state = { open, gitAnswers: { ...gitAnswers } }
+  const state = { open, gitAnswers: { ...gitAnswers }, root, sessionId }
   const $ = {
     env: { get: async (k) => (k === 'HOME' ? '/h' : undefined) },
     session: {
-      root: async () => root, id: async () => sessionId, model: async () => 'claude-opus-4-1', turns: async () => 7, messages: async () => [],
-      usage: async () => usage ?? { startedAt: 1000, context: { percent: 41, tokens: 82000, window: 200000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 12 }], cost: { usd: 1.5 } },
+      root: async () => state.root, id: async () => state.sessionId, model: async () => 'claude-opus-4-1', turns: async () => (state.sessionId === 'sid' ? 7 : 2), messages: async () => [],
+      usage: async () => usage ?? { startedAt: 1000, context: { percent: state.sessionId === 'sid' ? 41 : 3, tokens: 82000, window: 200000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 12 }], cost: { usd: 1.5 } },
     },
     process: { run: async (argv, o) => {
       log.runs.push({ argv, ...o })
@@ -660,6 +660,269 @@ test('ctx.data: every id is an own key of the saved state, kept across calls, sa
   const ctx3 = await contextOf(third)
   assert.deepEqual(['nul', 'zero', 'kept'].map((id) => ctx3.data(id, () => ({ made: 'fresh' }))), [{ made: 'fresh' }, { made: 'fresh' }, { made: 'kept' }])
   assert.deepEqual(ctx3.state.modules, { nul: { made: 'fresh' }, zero: { made: 'fresh' }, kept: { made: 'kept' } })
+})
+
+// PBq1229b-1: the process goes on under a new session id after /clear or a resume inside it, with no session.start;
+// /cd and a worktree move the root under the same id.
+const recordOf = (api, id) => JSON.parse(api.fs.get(`/h/.claude/session-dock/sessions/${id}.json`) ?? 'null')
+const tabBar = (tree) => tree.children[0].children.filter((c) => c.key.startsWith('tab-'))
+const shown = (tree) => tabBar(tree).find((c) => !c.dimColor).key.slice(4)
+// the context of whichever tab is shown: every tab of the bar gets the same one
+const { default: overviewModule } = await import(path.join(ROOT, 'hooks', 'modules', 'overview.js'))
+async function anyContext(t) {
+  const render = overviewModule.render; let seen
+  overviewModule.render = (ctx) => { seen = ctx; return [] }
+  try { await pane(t) } finally { overviewModule.render = render }
+  return seen
+}
+const settle = async () => { for (let i = 0; i < 60; i++) await new Promise(setImmediate) }
+const turn = (t, text) => t.fire('turn.complete', { answer: text, durationMs: 1000 })
+const answers = (rec) => rec.state.modules.overview.timeline.map((x) => x.text)
+
+test('after /clear the answer lands in the record of the new session, the old one stays; back again its digest is there', async () => {
+  const t = await boot({ gitAnswers: GIT, files: { '/h/.claude/sessions/9.json': JSON.stringify({ sessionId: 'sid', name: 'first' }) } })
+  await t.fire('session.start'); await turn(t, 'one')
+  await t.fire('session.end', { reason: 'clear', sessionId: 'sid' })
+  const before = recordOf(t.api, 'sid'); assert.equal(before.view.session.name, 'first')
+  Object.assign(t.api.state, { sessionId: 'two' }); t.api.state.gitAnswers['rev-parse --short HEAD'] = 'def5678'
+  t.api.fs.set('/h/.claude/sessions/9.json', JSON.stringify({ sessionId: 'two', name: 'second' }))
+  await turn(t, 'two')
+  const now = recordOf(t.api, 'two'), old = recordOf(t.api, 'sid')
+  assert.deepEqual([now.view.session.id, now.view.session.name, now.state.head], ['two', 'second', 'def5678'])
+  assert.deepEqual([old.state, old.view], [before.state, before.view])
+  assert.deepEqual([answers(old), answers(now)], [['one'], ['two']])
+  t.api.state.sessionId = 'sid'
+  await turn(t, 'three')
+  const back = recordOf(t.api, 'sid')
+  assert.equal(back.state.head, 'abc1234'); assert.equal(back.state.since, before.state.since)
+  assert.deepEqual(answers(back), ['one', 'three'])
+  assert.deepEqual(recordOf(t.api, 'two').state, now.state)
+  assert.equal(t.api.log.timers.length, 1); assert.equal(t.api.log.registered.length, 1)
+})
+
+test('what was not saved yet is saved in the old record when the id changes; the first event of the new one is saved at once', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const edit = (f) => t.fire('tool.call', { tool: 'Edit', file_path: f }), files = (id) => recordOf(t.api, id).state.modules.overview.away.files
+  await edit('/proj/late.js'); assert.deepEqual(files('sid'), []) // too soon after the last save
+  t.api.state.sessionId = 'two'
+  const writes = t.api.log.writes.length
+  await edit('/proj/new.js')
+  assert.deepEqual(t.api.log.writes.slice(writes).map((p) => p.replace(/^.*\/(\w+)\.json.*$/, '$1')), ['sid', 'two'])
+  assert.deepEqual([files('sid'), files('two')], [['late.js'], ['new.js']])
+})
+
+test('several events at once after a change of the id start the new record once', async () => {
+  const t = await boot({ gitAnswers: GIT }); await Promise.all([t.fire('session.start'), t.fire('turn.start'), t.fire('turn.start')])
+  assert.equal(t.api.log.timers.length, 1)
+  t.api.state.sessionId = 'two'; const runs = t.api.log.runs.length
+  await Promise.all([t.fire('turn.start'), t.fire('turn.start'), t.fire('turn.start')])
+  assert.equal(t.api.log.runs.slice(runs).filter((r) => r.argv.join(' ').endsWith('rev-parse --short HEAD')).length, 1)
+  assert.equal(t.api.log.timers.length, 1)
+})
+
+test('work that was under way for the old session ends in its record, without facts of the new one', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.session.usage, before = recordOf(t.api, 'sid'); let go
+  t.api.$.session.usage = async () => { await new Promise((r) => { go = r }); return real() }
+  const late = turn(t, 'late'); await settle(); assert.ok(go)
+  t.api.$.session.usage = real; t.api.state.sessionId = 'two'; await turn(t, 'two')
+  const now = t.api.fs.get('/h/.claude/session-dock/sessions/two.json'); go(); await late
+  const old = recordOf(t.api, 'sid'); assert.deepEqual([answers(old), old.view], [['one', 'late'], before.view])
+  assert.equal(t.api.fs.get('/h/.claude/session-dock/sessions/two.json'), now)
+  assert.equal(JSON.parse(now).view.usage.contextPercent, 3)
+})
+
+test('a refresh that meets the change of the id takes no facts of the new session, also when no hook came between', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.session.usage, before = recordOf(t.api, 'sid')
+  t.api.$.session.usage = async () => { t.api.state.sessionId = 'two'; return real() }
+  await t.api.log.timers[0].fn(); assert.deepEqual([recordOf(t.api, 'sid').state, recordOf(t.api, 'sid').view], [before.state, before.view])
+})
+
+test('late work for a session that is open again lands in its record, nothing is lost', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.session.usage; let go
+  t.api.$.session.usage = async () => { await new Promise((r) => { go = r }); return real() }
+  const late = turn(t, 'late'); await settle(); t.api.$.session.usage = real
+  t.api.state.sessionId = 'two'; await turn(t, 'two'); t.api.state.sessionId = 'sid'; await turn(t, 'back'); go(); await late
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'back', 'late'])
+})
+
+test('buttons of a drawing from before the change work on the present session', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const tree = await pane(t), ctx = await anyContext(t), before = recordOf(t.api, 'sid')
+  const old = () => assert.deepEqual([recordOf(t.api, 'sid').state, recordOf(t.api, 'sid').view], [before.state, before.view])
+  t.api.state.sessionId = 'two'; await ctx.reset(); old(); assert.equal(recordOf(t.api, 'two').view.session.id, 'two')
+  await tree.children[0].children.at(-1).onPress(); old() // reload
+  await tabBar(tree).find((b) => b.key === 'tab-notes').onPress(); old(); assert.equal(shown(await pane(t)), 'notes')
+  ctx.sized = true; await ctx.resize({ columns: 90 }) // the graph asked for its width
+  const closes = t.api.log.closes.length; await tabBar(await pane(t))[0].onPress(); assert.equal(t.api.log.closes.length, closes + 1)
+})
+
+test('the open pane after a change of the id: same tab, new data without a key', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await t.fire('command.run', { args: 'git' }, { command: 'sdock' })
+  assert.equal(shown(await pane(t)), 'git')
+  t.api.state.sessionId = 'two'; const drawn = t.api.log.invalidates
+  assert.equal(shown(await pane(t)), 'git'); await settle()
+  assert.equal(recordOf(t.api, 'two').view.session.id, 'two'); assert.equal(t.api.log.invalidates, drawn + 1)
+  await pane(t); await settle(); assert.equal(t.api.log.invalidates, drawn + 1) // once, not with every drawing
+})
+
+test('the timer reads the command file of the present session', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const file = (id) => `/h/.claude/session-dock/cmd/${id}.json`
+  t.api.state.sessionId = 'two'; await t.fire('turn.start'); const asked = JSON.stringify({ reset: Date.now() }); t.api.fs.set(file('sid'), asked); t.api.fs.set(file('two'), asked)
+  const old = recordOf(t.api, 'sid').state
+  await t.api.log.timers[0].fn()
+  assert.deepEqual([t.api.fs.get(file('sid')), t.api.fs.get(file('two'))], [asked, '{}'])
+  assert.deepEqual(recordOf(t.api, 'sid').state, old); assert.equal(recordOf(t.api, 'two').state.head, 'abc1234')
+})
+
+test('a reset asked for before the session was opened again does nothing, one from after it does', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const file = '/h/.claude/session-dock/cmd/sid.json', tick = t.api.log.timers[0].fn, since = () => recordOf(t.api, 'sid').state.since
+  t.api.state.sessionId = 'two'; await turn(t, 'two')
+  t.api.fs.set(file, JSON.stringify({ reset: Date.now() })) // asked while another session was open in this process
+  await new Promise((r) => setTimeout(r, 5)); t.api.state.sessionId = 'sid'; const before = since()
+  await tick(); assert.equal(t.api.fs.get(file), '{}'); await turn(t, 'three'); assert.equal(since(), before)
+  t.api.fs.set(file, JSON.stringify({ reset: Date.now() })); await tick(); assert.ok(since() > before)
+})
+
+test('the id changes while the model is read: the old record keeps its own number of turns', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  for (const call of ['model', 'turns']) {
+    const real = t.api.$.session[call]; t.api.state.sessionId = 'sid'
+    t.api.$.session[call] = async () => { t.api.state.sessionId = 'two'; return real() }
+    await t.api.log.timers[0].fn(); t.api.$.session[call] = real
+    assert.equal(recordOf(t.api, 'sid').view.session.turns, 7, call)
+  }
+})
+
+test('to another session and back while its start is still under way: the answer of that moment stays', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.fs.read; let go
+  t.api.$.fs.read = async (p) => { if (p.includes('/two.json')) await new Promise((r) => { go = r }); return real(p) }
+  t.api.state.sessionId = 'two'; const drawing = pane(t); await settle(); assert.ok(go) // the start of "two" hangs
+  t.api.state.sessionId = 'sid'; const usage = t.api.$.session.usage; let on
+  t.api.$.session.usage = async () => { await new Promise((r) => { on = r }); return usage() }
+  const answer = turn(t, 'while two starts'); await settle()
+  t.api.$.session.usage = usage; go(); await drawing; await pane(t); on(); await answer; await settle()
+  await turn(t, 'after'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'while two starts', 'after'])
+})
+
+test('saves that overtake each other around a change of the session: the later answer stays', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const write = t.api.$.fs.write, held = []
+  t.api.$.fs.write = (p, text) => (p.includes('/sid.json') ? new Promise((r) => held.push(() => r(write(p, text)))) : write(p, text))
+  const under = [t.api.log.timers[0].fn()]; await settle(); under.push(turn(t, 'two')); await settle()
+  t.api.state.sessionId = 'two'; under.push(t.fire('turn.start')); await settle(); assert.equal(held.length, 3) // timer, answer, change
+  held.reverse().forEach((go) => go()); await Promise.all(under); t.api.$.fs.write = write
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one']) // the oldest text came last
+  t.api.state.sessionId = 'sid'; await turn(t, 'three'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'two', 'three'])
+})
+
+test('back in a session: the tab and the size of the pane as it is now, and no turn under way', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await t.fire('turn.start')
+  t.api.state.sessionId = 'two'; await t.fire('command.run', { args: 'git' }, { command: 'sdock' }); assert.equal(shown(await pane(t)), 'git')
+  await t.fire('command.run', { args: 'overview' }, { command: 'sdock' }); (await anyContext(t)).sized = true; await t.fire('command.run', { args: 'plan' }, { command: 'sdock' })
+  t.api.state.sessionId = 'sid'; const tree = await pane(t); assert.equal(shown(tree), 'plan'); await settle()
+  assert.equal(recordOf(t.api, 'sid').view.session.busy, false)
+  const closes = t.api.log.closes.length; await tabBar(tree).find((b) => b.key === 'tab-git').onPress(); assert.equal(t.api.log.closes.length, closes + 1)
+})
+
+test('back in a session that another process went on with: its record counts, late work of before does not', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const usage = t.api.$.session.usage; let on
+  t.api.$.session.usage = async () => { await new Promise((r) => { on = r }); return usage() }
+  const late = t.api.log.timers[0].fn(); await settle(); assert.ok(on); t.api.$.session.usage = usage
+  t.api.state.sessionId = 'two'; await turn(t, 'two')
+  const rec = recordOf(t.api, 'sid'); rec.updatedAt = Date.now() + 1; rec.state.modules.overview.timeline.push({ at: Date.now(), text: 'elsewhere' })
+  t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(rec))
+  t.api.state.sessionId = 'sid'; await t.fire('turn.start'); on(); await late
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'elsewhere'])
+  await turn(t, 'three'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'elsewhere', 'three'])
+})
+
+test('a moved root: folder, tabs and live data are read again, the digest and the head stay', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true, files: { '/other/.claude/dock.json': '{"tabs":["git",{"id":"todo","file":"TODO.md"}]}', '/other/TODO.md': 'other list' } })
+  await t.fire('session.start'); await turn(t, 'one'); await t.fire('command.run', { args: 'plan' }, { command: 'sdock' })
+  const before = recordOf(t.api, 'sid')
+  t.api.state.root = '/other'; t.api.state.gitAnswers['rev-parse --short HEAD'] = 'def5678'; t.api.state.gitAnswers['rev-parse --verify --quiet abc1234^{commit}'] = 'abc1234f'; const runs = t.api.log.runs.length
+  const drawn = t.api.log.invalidates
+  const tree = await pane(t); assert.deepEqual(tabBar(tree).map((b) => b.key), ['tab-git', 'tab-todo']); assert.equal(shown(tree), 'git'); await settle()
+  assert.equal(recordOf(t.api, 'sid').view.session.cwd, '/other'); assert.equal(t.api.log.invalidates, drawn + 1) // the open pane gets the new folder's data without a key
+  await pane(t); await settle(); assert.equal(t.api.log.invalidates, drawn + 1)
+  await turn(t, 'two')
+  const after = recordOf(t.api, 'sid')
+  assert.equal(after.view.session.cwd, '/other'); assert.deepEqual([after.state.since, after.state.head], [before.state.since, 'abc1234'])
+  assert.deepEqual([...new Set(t.api.log.runs.slice(runs).filter((r) => r.argv[0] === 'git').map((r) => r.cwd))], ['/other'])
+  assert.equal(t.api.log.timers.length, 1)
+})
+
+test('commits after a move into another repository are counted from there, and from the old head after the way back', async () => {
+  const t = await boot({ gitAnswers: { ...GIT, 'log --oneline -21 abc1234..HEAD': 'aaa1111 in the first' } }); await t.fire('session.start'); await turn(t, 'one')
+  const first = t.api.state.gitAnswers, at = async (root, answers) => { Object.assign(t.api.state, { root, gitAnswers: answers }); await turn(t, root); const r = recordOf(t.api, 'sid'); return [r.state.head, r.view.commits] }
+  first['rev-parse --short HEAD'] = 'aaa1111'
+  const other = { ...GIT, 'rev-parse --short HEAD': 'fff0000' }; assert.deepEqual(await at('/other', other), ['fff0000', []])
+  assert.deepEqual(await at('/other', { ...other, 'rev-parse --short HEAD': 'fff1111', 'log --oneline -21 fff0000..HEAD': 'fff1111 in the other' }), ['fff0000', ['fff1111 in the other']])
+  assert.deepEqual(await at('/proj', first), ['abc1234', ['aaa1111 in the first']])
+  await t.fire('command.run', { args: 'reset' }, { command: 'sdock' }) // a reset counts for every folder
+  assert.equal((await at('/other', { ...other, 'rev-parse --short HEAD': 'fff2222' }))[0], 'fff2222')
+})
+
+test('a note that is being typed survives a move of the root', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true, files: { '/proj/.claude/dock.json': '{"tabs":["help","notes"]}', '/other/.claude/dock.json': '{"tabs":["help","notes"]}' } })
+  await t.fire('session.start'); const ctx = await contextOf(t); ctx.live('notes').adding = true; ctx.live('git').repos = ['/proj']
+  t.api.state.root = '/other'; await pane(t)
+  assert.equal(ctx.live('notes').adding, true); assert.deepEqual(ctx.live('git'), {})
+})
+
+test('a start of the new session that hangs does not hold up a hook of the one that is open', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start')
+  const real = t.api.$.fs.read; let hung = 0
+  t.api.$.fs.read = (p) => (p.includes('/two.json') ? (hung++, new Promise(() => {})) : real(p))
+  t.api.state.sessionId = 'two'; void t.fire('turn.start'); await settle(); assert.equal(hung, 1)
+  t.api.state.sessionId = 'sid'
+  let timer; const late = new Promise((r) => { timer = setTimeout(r, 3000, 'waited') })
+  assert.notEqual(await Promise.race([turn(t, 'goes on'), late]), 'waited'); clearTimeout(timer)
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['goes on'])
+})
+
+test('a timer that could not be started is started by the next hook', async () => {
+  const t = await boot({ gitAnswers: GIT }), every = t.api.$.clock.every
+  t.api.$.clock.every = () => { throw new Error('x') }; await t.fire('session.start'); assert.equal(t.api.log.timers.length, 0)
+  t.api.$.clock.every = every; await t.fire('turn.start'); await t.fire('turn.start'); assert.equal(t.api.log.timers.length, 1)
+})
+
+test('a root that moves into a repository gives the session its head', async () => {
+  const t = await boot({}); await t.fire('session.start'); await turn(t, 'one'); assert.equal(recordOf(t.api, 'sid').state.head, '')
+  Object.assign(t.api.state, { root: '/other', gitAnswers: { ...GIT } }); await turn(t, 'two')
+  assert.equal(recordOf(t.api, 'sid').state.head, 'abc1234')
+})
+
+test('a start that fails for the new id leaves the old record alone and is tried again', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const old = t.api.fs.get('/h/.claude/session-dock/sessions/sid.json'), get = t.api.$.env.get
+  t.api.state.sessionId = 'two'; t.api.$.env.get = async () => { throw new Error('x') }
+  await turn(t, 'lost'); assert.equal(t.api.fs.get('/h/.claude/session-dock/sessions/sid.json'), old)
+  t.api.$.env.get = get; await turn(t, 'two'); assert.equal(recordOf(t.api, 'two').view.session.id, 'two')
+})
+
+test('a view that was read in the old folder does not come back after the move', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start')
+  const real = t.api.$.session.usage; let go
+  t.api.$.session.usage = async () => { await new Promise((r) => { go = r }); return real() }
+  const late = turn(t, 'late'); await settle(); assert.ok(go)
+  t.api.$.session.usage = real; t.api.state.root = '/other'; await turn(t, 'two'); go(); await late
+  const rec = recordOf(t.api, 'sid'); assert.equal(rec.view.session.cwd, '/other'); assert.deepEqual(answers(rec), ['two', 'late'])
+})
+
+test('a pane that a tab made larger gives the size back after a change of the id too', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true, files: { '/proj/.claude/dock.json': '{"tabs":["help","notes"]}' } }); await t.fire('session.start'); const ctx = await contextOf(t) // of the Help tab
+  ctx.sized = true; t.api.state.sessionId = 'two'
+  const tree = await pane(t); await settle(); assert.equal(t.api.log.closes.length, 0)
+  await tabBar(tree).at(-1).onPress(); assert.equal(t.api.log.closes.length, 1); assert.deepEqual(Object.keys(t.api.log.opens.at(-1)).sort(), ['closeOnEscape', 'focus', 'id', 'title'])
+  await tabBar(await pane(t))[0].onPress(); assert.equal(t.api.log.closes.length, 1)
 })
 
 test('PBq1229b-10: README and docs/modules.md name the built-in tabs the dock has, in its order', async () => {

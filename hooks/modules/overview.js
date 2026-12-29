@@ -1,7 +1,7 @@
 // Overview: who and where this session is, how full its context and limits are,
 // and the "since you were away" digest with its reset button.
 import { planSummary } from './plan.js'
-import { ALARM, ago, clock, commitCount, firstLine, heading, limitLabel, meter, plural, sparkline, spacer } from '../lib/util.js'
+import { ALARM, ago, clock, commitCount, firstLine, heading, limitLabel, limitPercent, meter, plural, sparkline, spacer } from '../lib/util.js'
 
 const HISTORY_MAX = 40
 const MAX_FILES = 200
@@ -75,7 +75,7 @@ export default {
     const plan = planSummary(ctx)
     if (plan) out.push(el.Text({ key: 'plan', color: 'cyan', children: ['☰ ' + plan] }))
 
-    const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [limitLabel(r.kind), r.percentUsed])].filter(([, p]) => p >= ALARM)
+    const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [limitLabel(r.kind), limitPercent(r)])].filter(([, p]) => p >= ALARM)
     if (hot.length) {
       const hint = hot[0][0] === 'context' ? ' — consider /compact ' : ' '
       out.push(el.Text({ key: 'alarm', color: 'red', bold: true, inverse: true, children: [' ⚠ ' + hot.map(([l, p]) => l + ' ' + Math.round(p) + '%').join(' · ') + hint] }))
@@ -83,7 +83,7 @@ export default {
 
     out.push(spacer(el, 's1'))
     out.push(meter(el, 'm-context', 'context', u.contextPercent))
-    for (const r of u.rateLimits || []) out.push(meter(el, 'm-' + r.kind, limitLabel(r.kind), r.percentUsed))
+    for (const r of u.rateLimits || []) out.push(meter(el, 'm-' + r.kind, limitLabel(r.kind), limitPercent(r)))
     const spark = sparkline(d.history)
     if (spark) out.push(el.Box({ key: 'spark', flexDirection: 'row', columnGap: 1, children: [el.Text({ dimColor: true, children: ['trend   '] }), el.Text({ color: 'cyan', children: [spark] })] }))
     if (u.costUsd !== undefined) out.push(el.Text({ key: 'cost', dimColor: true, children: ['cost     $' + u.costUsd.toFixed(2)] }))

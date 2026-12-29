@@ -129,7 +129,7 @@ test('render meters, trend and cost', () => {
   assert.equal(s.text('cost'), 'cost     $1.00'.replace('1.00', (1.005).toFixed(2)))
   assert.equal(s.by('cost').dimColor, true)
   assert.equal(make().by('cost'), undefined)
-  assert.equal(make().by('m-context').children[3].children[0], '  0%')
+  assert.equal(make().by('m-context').children[3].children[0], '   –')
   s.ev('turn', {}); s.ev('turn', {})
   const spark = s.by('spark')
   assert.equal(spark.children[0].children[0], 'trend   ')
@@ -201,9 +201,11 @@ test('event tool: what was denied or failed is not counted; a test run that fail
   assert.deepEqual(counts(push, { deny: 'no' }), [0, 0, 0, 0, 0])
   assert.deepEqual(counts(push, { deny: '' }), [0, 0, 0, 0, 0])
   assert.deepEqual(counts(push, { result: 'Error: the person said no', text: '', isError: true }), [0, 0, 0, 0, 0])
+  assert.deepEqual(counts(push, { result: 'Error: not run, the last one ended with Exit code 1', text: '', isError: true }), [0, 0, 0, 0, 0])
   for (const e of [{ tool: 'Edit', file_path: '/r/a' }, { tool: 'Agent' }]) {
     assert.deepEqual(counts(e, { deny: 'no' }), [0, 0, 0, 0, 0], e.tool)
     assert.deepEqual(counts(e, { result: 'Error: File does not exist.', text: '', isError: true }), [0, 0, 0, 0, 0], e.tool)
+    assert.deepEqual(counts(e, failed(1)), [0, 0, 0, 0, 0], e.tool) // only a command has an exit code
   }
 })
 
@@ -211,4 +213,10 @@ test('render digest: more commits than were read say so', () => {
   const line = (n) => make({ view: { commits: Array(n).fill('c') } }).draw().find((x) => x.key === 'b1').children[0]
   assert.equal(line(20), '• 20 commits')
   assert.equal(line(21), '• 20+ commits')
+})
+
+test('render meters: a value that was not read or has run out shows a dash and gives no alarm', () => {
+  const s = make({ view: { usage: { rateLimits: [{ kind: 'five_hour', percentUsed: 92, resetsAt: '2000-01-01T00:00:00Z' }, { kind: 'seven_day', percentUsed: 20, resetsAt: '2999-01-01T00:00:00Z' }] } } })
+  assert.deepEqual(['m-context', 'm-five_hour', 'm-seven_day'].map((k) => s.by(k).children[3].children[0]), ['   –', '   –', ' 20%'])
+  assert.equal(s.by('alarm'), undefined)
 })

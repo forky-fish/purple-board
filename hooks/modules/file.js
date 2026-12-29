@@ -1,5 +1,5 @@
 // File tab: renders a Markdown file. Built in as "card" (.claude/dock.md); config can add more.
-import { clip } from '../lib/util.js'
+import { clip, fsReason, isMissing } from '../lib/util.js'
 
 // Lexical resolution of `file` against `root` ('..' and '.' collapsed, no I/O).
 function resolveIn(root, file) {
@@ -16,23 +16,29 @@ const inside = (root, p) => p === root || p.startsWith(root.replace(/\/+$/, '') 
 // `confine`: the tab comes from a project's own config (PB-5), so the file must stay inside the
 // session folder, also through symlinks. Tabs from the global config are not confined.
 export function fileModule({ id, title, file, confine = false }) {
-  const path = (ctx) => (file.startsWith('/') ? file : ctx.root + '/' + file)
-  async function allowed(ctx) {
-    if (!confine) return true
+  // A confined tab reads the path that refusal() checks: for the system `link/..` is next to the target of the link.
+  const path = (ctx) => (confine ? resolveIn(ctx.root, file) : file.startsWith('/') ? file : ctx.root + '/' + file)
+  // Why the file is not to be read; '' when it may be.
+  const OUTSIDE = 'is not a path inside the session folder.', UNCHECKED = 'could not be checked (realpath -e gives no answer).'
+  async function refusal(ctx) {
+    if (!confine) return ''
     const root = resolveIn(ctx.root, '.')
-    const target = resolveIn(ctx.root, file)
-    if (!inside(root, target)) return false
+    const target = path(ctx)
+    if (!inside(root, target)) return OUTSIDE
     try { // follow symlinks: a link in the repository may point anywhere
       // Both lookups must succeed: $.process.run resolves for any exit code (and a BSD realpath
       // has no -e), so check the exit code and a non-empty answer, else refuse.
-      const real = async (p) => {
-        const r = await ctx.run(['realpath', '-e', '--', p], 5000)
+      const real = async (p, mode = '-e') => {
+        const r = await ctx.run(['realpath', mode, '--', p], 5000)
         const out = String(r.stdout || '').trim()
         return r.exitCode === 0 && out ? out : null
       }
       const [r, t] = [await real(root), await real(target)]
-      return r !== null && t !== null && inside(r, t)
-    } catch { return false }
+      if (r !== null && t !== null) return inside(r, t) ? '' : OUTSIDE
+      // No such file? -m follows the links of the part that is there: only a path that stays inside may say so.
+      const missing = r === null ? null : await real(target, '-m')
+      return missing === null ? UNCHECKED : inside(r, missing) ? '' : OUTSIDE
+    } catch { return UNCHECKED }
   }
   return {
     id,
@@ -40,14 +46,18 @@ export function fileModule({ id, title, file, confine = false }) {
     help: { about: 'Renders ' + file + ' from the project as Markdown' + (id === 'card' ? ' (the session card the dock-card skill keeps current).' : '.'), keys: [] },
     async load(ctx) {
       const d = ctx.live(id)
-      d.refused = false
-      if (!(await allowed(ctx))) { d.text = ''; d.refused = true; return }
-      try { d.text = await ctx.readFile(path(ctx)) } catch { d.text = '' }
+      const refused = await refusal(ctx)
+      let text = '', why = refused ? 'Refused: ' + file + ' ' + refused : ''
+      if (!refused) {
+        try { text = await ctx.readFile(path(ctx)); if (!text) why = file + ' is empty.' } catch (error) {
+          why = isMissing(error) ? 'No file at ' + file + '.' : 'Not read: ' + file + ' (' + (error?.code || fsReason(error)) + ').'
+        }
+      }
+      Object.assign(d, { text, why, refused: !!refused })
     },
     render(ctx, el) {
-      const { text, refused } = ctx.live(id)
-      if (refused) return [el.Text({ key: 'refused', dimColor: true, children: ['Refused: ' + file + ' is not a path inside the session folder.'] })]
-      if (!text) return [el.Text({ key: 'none', dimColor: true, children: ['No file at ' + file + '.'] })]
+      const { text, why, refused } = ctx.live(id)
+      if (!text) return [el.Text({ key: refused ? 'refused' : 'none', dimColor: true, children: [why || 'loading…'] })]
       return [el.Text({ key: 'path', dimColor: true, children: [file] }), el.Markdown({ key: 'md', text: clip(text) })]
     },
   }

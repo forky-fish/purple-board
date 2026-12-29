@@ -196,7 +196,10 @@ test('overview: alarm, meters, trend, cost, plan line', () => {
   assert.ok(overview({ usage: { contextPercent: 84.9, rateLimits: [{ kind: 'five_hour', percentUsed: 10 }] } }).text.split('\n').every((l) => !l.includes('⚠')))
   assert.ok(overview({ usage: { rateLimits: [{ kind: 'seven_day', percentUsed: 99.5 }] } }).text.includes(' ⚠ 7d 100% '))
   const empty = overview({ usage: {} }).text.split('\n')
-  assert.ok(empty.includes('context ' + '░'.repeat(16) + ' 0%')); assert.ok(empty.every((l) => !l.startsWith('trend') && !l.startsWith('cost') && !l.startsWith('☰')))
+  assert.ok(empty.includes('context ' + '░'.repeat(16) + ' –')); assert.ok(overview({ usage: { contextPercent: 0 } }).text.includes('context ' + '░'.repeat(16) + ' 0%'))
+  const past = overview({ usage: { rateLimits: [{ kind: 'five_hour', percentUsed: 92, resetsAt: '2000-01-01T00:00:00Z' }, { kind: 'seven_day', percentUsed: 93, resetsAt: '2999-01-01T00:00:00Z' }] } }).text
+  assert.ok(past.includes('5h      ' + '░'.repeat(16) + ' –')); assert.ok(past.includes(' ⚠ 7d 93% '))
+  assert.ok(empty.every((l) => !l.startsWith('trend') && !l.startsWith('cost') && !l.startsWith('☰')))
   assert.ok(overview({ usage: { costUsd: 0 } }).text.includes('cost    $0.00'))
   assert.ok(overview({ usage: { contextPercent: 250 } }).text.includes('█'.repeat(16) + ' 100%')); assert.ok(overview({ usage: { contextPercent: -5 } }).text.includes('░'.repeat(16) + ' 0%'))
   assert.ok(overview({ state: { modules: { overview: { history: [50] } } } }).text.split('\n').every((l) => !l.startsWith('trend')))

@@ -19,11 +19,20 @@ test('agents: loading, empty, load failure, last 40 only', async () => {
   assert.deepEqual(agents.render(ctx, el).map((n) => [n.key, n.children[0], n.dimColor]), [['none', 'No subagent in this session.', true]])
   const bad = liveCtx({ agents: async () => { throw new Error('x') } })
   await agents.load(bad)
-  assert.deepEqual(bad.live('agents').list, [])
+  assert.deepEqual(agents.render(bad, el).map((n) => [n.key, n.children[0], n.dimColor]), [['error', 'Agents not read: x', true]])
+  bad.agents = async () => []; await agents.load(bad)
+  assert.equal(agents.render(bad, el)[0].key, 'none') // read again
   const many = liveCtx({ agents: async () => Array.from({ length: 45 }, (_, i) => ({ id: 'id' + i, status: 'idle' })) })
   await agents.load(many)
   assert.equal(many.live('agents').list.length, 40)
   assert.equal(many.live('agents').list[0].id, 'id5')
+})
+
+test('agents: one that still runs is shown however many have finished after it', async () => {
+  const of = (n, status, from = 0) => Array.from({ length: n }, (_, i) => ({ id: status + (i + from), status }))
+  const shown = async (list) => { const ctx = liveCtx({ agents: async () => list }); await agents.load(ctx); return agents.render(ctx, el).map((r) => r.key.slice(2)) }
+  assert.deepEqual(await shown([...of(2, 'running'), ...of(45, 'completed')]), ['running0', 'running1', ...of(38, 'completed', 7).map((a) => a.id)])
+  assert.deepEqual(await shown([...of(45, 'waiting'), ...of(3, 'failed')]), of(40, 'waiting').map((a) => a.id)) // no room for finished ones
 })
 
 test('agents: running ones first, colours, dimming, name fallbacks', async () => {
@@ -80,6 +89,16 @@ test('command module render: command line and clipped output', () => {
   ctx.live('c1').text = 'x'.repeat(20000);
   [, out] = m.render(ctx, el)
   assert.ok(out.source.length < 9600 && out.source.endsWith('… (cut off)'))
+})
+
+test('command module: an exit code other than 0 is shown', async () => {
+  const m = commandModule({ id: 'c1', title: 'Echo', command: ['echo', 'hi'] })
+  const keys = async (r) => { const ctx = liveCtx({ run: async () => r }); await m.load(ctx); return m.render(ctx, el).map((n) => [n.key, n.source ?? n.children[0]]) }
+  assert.deepEqual(await keys({ exitCode: 3, stdout: 'half', stderr: 'disk error' }), [['cmd', '$ echo hi'], ['exit', 'exit code 3'], ['out', 'half']])
+  assert.deepEqual((await keys({ exitCode: 0, stdout: 'all', stderr: '' })).map((k) => k[0]), ['cmd', 'out'])
+  const ctx = liveCtx({ run: async () => ({ exitCode: 3, stdout: 'x', stderr: '' }) }); await m.load(ctx)
+  ctx.run = async () => { throw new Error('gone') }; await m.load(ctx)
+  assert.deepEqual(m.render(ctx, el).map((n) => n.key), ['cmd', 'out']) // the code of an earlier run is not that of this one
 })
 
 test('help: general lines, then every other tab with about and keys; own tab skipped', () => {

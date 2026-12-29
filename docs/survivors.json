@@ -1,14 +1,6 @@
 [
   {
     "file": "hooks/lib/util.js",
-    "line": "const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))",
-    "operator": "?? -> ||",
-    "class": "equivalent",
-    "evidence": "read",
-    "reason": "0, '' and undefined give 0 either way; only NaN differs, and a NaN percent would render 'NaN%' in the unmutated code, which no test should pin."
-  },
-  {
-    "file": "hooks/lib/util.js",
     "line": "const names = ownFilters(await ask(CONFIG_LIST) ?? '')",
     "operator": "?? -> ||",
     "class": "equivalent",
@@ -30,14 +22,6 @@
     "class": "equivalent",
     "evidence": "read",
     "reason": "Differs only when a file is exactly maxAgeMs old to the millisecond (and never for Infinity); the clock moves between the write and the read."
-  },
-  {
-    "file": "bin/session-dock",
-    "line": "const n = Math.max(0, Math.min(100, Math.round(p ?? 0)));",
-    "operator": "?? -> ||",
-    "class": "equivalent",
-    "evidence": "read",
-    "reason": "0, '' and undefined give 0 either way; only NaN differs, and a record read with JSON.parse cannot hold NaN."
   },
   {
     "file": "bin/session-dock",

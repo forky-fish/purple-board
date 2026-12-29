@@ -10,9 +10,9 @@
 // The time limit is at least three times the unmutated run (30 s at least). Exit 0: every mutant is killed, survived or a
 // `hang` in docs/survivors.json; 1: another timeout or an invalid mutant; 2: refused to run.
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { applyMutant, classify, operatorOf } from './lib/mutate-result.mjs'
 
 const args = process.argv.slice(2)
@@ -100,8 +100,10 @@ const killGroup = (pid) => { if (leaders.has(pid)) try { process.kill(-pid, 'SIG
 process.on('exit', () => { for (const p of leaders) killGroup(p); for (const w of works) rmSync(w, { recursive: true, force: true }) })
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code))
 const MAX_OUTPUT = 64 * 1024 * 1024
+// What the tests write to the temporary folder stays beside the copy they run in, and goes before the next run and with the copy.
+const emptyTmp = (work) => { const dir = join(dirname(work), 'tmp'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); return dir }
 const run = (work, limitMs) => new Promise((done) => {
-  const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...testFiles], { cwd: work, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...testFiles], { cwd: work, env: { ...env, TMPDIR: emptyTmp(work) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   if (child.pid) leaders.add(child.pid)
   let stdout = '', timedOut = false, error = null
   child.stdout.on('data', (d) => { if (stdout.length < MAX_OUTPUT) stdout += d; else error ??= Object.assign(new Error('output over the buffer'), { code: 'ENOBUFS' }) })
@@ -112,8 +114,9 @@ const run = (work, limitMs) => new Promise((done) => {
   child.on('close', (status, signal) => { clearTimeout(timer); done({ status, signal, stdout, error: timedOut ? Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) : error }) })
 })
 const newWork = () => {
-  const work = mkdtempSync(join(tmpdir(), 'sd-mutate-'))
-  works.push(work)
+  const base = mkdtempSync(join(tmpdir(), 'sd-mutate-')), work = join(base, 'copy')
+  works.push(base)
+  mkdirSync(work)
   for (const entry of readdirSync(root)) if (!['.git', 'node_modules', '.claude'].includes(entry)) cpSync(join(root, entry), join(work, entry), { recursive: true })
   return work
 }

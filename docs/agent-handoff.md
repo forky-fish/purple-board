@@ -41,7 +41,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - PBq1229b-9 (the card in the page, `claude/pbq1229b-9`, red `3c69def`, on top of -8): `pb-q1229b-gate9`; its PR only after the merge of #47.
 - purple-orchestrator #955: register lines -15 (test folders) and -16 (a table row with an option is dropped in the terminal view), in review.
 - #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #45 has them at `64353af`; its full run is `pb-q1229b-gate1r1` to `1r4`, result and head to brain:7, then the text of #45 (`pb1.md`).
-- PBq1229b-15: red tests in worktree `pbq1229b-15` (`452d547`, local), the change is not written; -16: worktree `pbq1229b-16` on -9, empty. Claim both after the next register build; open their PRs after #46, #45, #47.
+- PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, `pb-q1229b-gate15`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16`) are committed locally, not pushed. Claim both, then push, after the next register build; open their PRs after #46, #45, #47.
 - Note for a line: N1 of the review of #44, a Reset for a session that has ended reports success and is dropped at its next start.
 Next: -15, -16 after -9, -12 after -1.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

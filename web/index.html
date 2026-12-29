@@ -89,7 +89,7 @@ async function drawArtifacts(){const r=await ask('/artifacts','artifacts');if(!r
 async function draw(){if(tab==='artifacts')return drawArtifacts();if(tab==='sessions')return drawSessions();if(tab==='notes')return drawNotes();return drawOverview()}
 async function drawOverview(){const s=await ask('/state','overview');if(!s)return;
  if(!s.view){put('app','<p class="sub">no session found for this directory: start Claude Code here with the session-dock plugin</p>');return}
- const {session:se={},usage:u={},git:g={},commits=[]}=s.view,ov=(s.state.modules||{}).overview||{},d=ov.away||{},files=d.files||[];
+ const {session:se={},usage:u={},git:g={},commits=[]}=s.view,ov=(s.state.modules||{}).overview||{},d=ov.away||{},files=d.files||[];sid=se.id;
  const stale=Date.now()-s.updatedAt>6e5,busy=se.busy&&!stale;
  const hot=[['context',u.contextPercent],...(u.rateLimits||[]).map(r=>[lab(r.kind),limit(r)])].filter(([,p])=>p>=85);
  const b=[`${d.turns||0} turns, ${Math.round((d.workMs||0)/6e4)} min of work`];
@@ -108,6 +108,7 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  ${(ov.timeline||[]).length?`<h2>Timeline</h2><ul class="tl">${ov.timeline.slice(-5).map(t=>`<li><span class="sub">${clk(t.at)}</span> ${esc(t.text)}</li>`).join('')}</ul>`:''}
  ${s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:''}
  <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`))$('reset').onclick=reset}
-async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});if(r.ok){setTimeout(draw,1500);return}why=r.status===404?'no session found for this directory':'HTTP '+r.status}catch{}alert('Not reset: '+why)}
+let sid; // the session that is shown
+async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session:sid})});if(r.ok){setTimeout(draw,1500);return}why=r.status===404?'the dock has no record of this session':'HTTP '+r.status}catch{}alert('Not reset: '+why)}
 drawTabs();draw();setInterval(draw,3000);
 </script></body></html>

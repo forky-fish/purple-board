@@ -201,9 +201,11 @@ test('event tool: what was denied or failed is not counted; a test run that fail
   assert.deepEqual(counts(push, { deny: 'no' }), [0, 0, 0, 0, 0])
   assert.deepEqual(counts(push, { deny: '' }), [0, 0, 0, 0, 0])
   assert.deepEqual(counts(push, { result: 'Error: the person said no', text: '', isError: true }), [0, 0, 0, 0, 0])
+  assert.deepEqual(counts(push, { result: 'Error: not run, the last one ended with Exit code 1', text: '', isError: true }), [0, 0, 0, 0, 0])
   for (const e of [{ tool: 'Edit', file_path: '/r/a' }, { tool: 'Agent' }]) {
     assert.deepEqual(counts(e, { deny: 'no' }), [0, 0, 0, 0, 0], e.tool)
     assert.deepEqual(counts(e, { result: 'Error: File does not exist.', text: '', isError: true }), [0, 0, 0, 0, 0], e.tool)
+    assert.deepEqual(counts(e, failed(1)), [0, 0, 0, 0, 0], e.tool) // only a command has an exit code
   }
 })
 

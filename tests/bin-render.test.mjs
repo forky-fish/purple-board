@@ -263,7 +263,8 @@ test('open: splits the tmux window with the dock; width, session and exit status
   assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), { argv: ['split-window', '-h', '-d', '-l', '44', '-c', p.proj, process.execPath, BIN, 'watch', p.proj], session: null })
   r = open({ SESSION_DOCK_WIDTH: '60', FAKE_TMUX_EXIT: '3' }, ['--session', 'abc', 'open', p.proj])
   assert.equal(r.status, 3)
-  assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), { argv: ['split-window', '-h', '-d', '-l', '60', '-c', p.proj, process.execPath, BIN, 'watch', p.proj], session: 'abc' })
+  assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), { argv: ['split-window', '-h', '-d', '-l', '60', '-c', p.proj, process.execPath, BIN, 'watch', p.proj, '--session', 'abc'], session: null })
+  open({ SESSION_DOCK_SESSION: 'from-env' }); assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')).argv.slice(-3), [p.proj, '--session', 'from-env'])
   const gone = spawnSync(process.execPath, [BIN, 'open', p.proj], { env: { ...env(p.home), PATH: '/nonexistent', TMUX: '1' }, encoding: 'utf8' })
   assert.equal(gone.status, 1) // tmux could not be started
   p.cleanup(); fs.rmSync(bin, { recursive: true, force: true })

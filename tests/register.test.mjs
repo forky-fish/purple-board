@@ -393,7 +393,7 @@ test('timer: a command file triggers a reset and is cleared; an open pane is ref
   await tick(); assert.equal(w(), 0) // closed, no command: nothing
   t.api.state.open = true
   await tick(); assert.equal(w(), 1) // open: refresh saves
-  t.api.fs.set(cmdFile, JSON.stringify({ reset: true }))
+  t.api.fs.set(cmdFile, JSON.stringify({ reset: Date.now() }))
   const before = stateOf(t.api).state.since
   await new Promise((r) => setTimeout(r, 5))
   await tick()
@@ -403,6 +403,10 @@ test('timer: a command file triggers a reset and is cleared; an open pane is ref
   const since = stateOf(t.api).state.since
   await tick()
   assert.equal(t.api.fs.get(cmdFile), '{}'); assert.equal(stateOf(t.api).state.since, since)
+  for (const reset of [Date.now() - 60000, true]) { // from before this start: whoever asked meant what was shown then
+    t.api.fs.set(cmdFile, JSON.stringify({ reset })); await tick()
+    assert.equal(t.api.fs.get(cmdFile), '{}'); assert.equal(stateOf(t.api).state.since, since)
+  }
   t.api.$.ui.panes = async () => { throw new Error('gone') }
   await tick() // a failing tick is swallowed
 })

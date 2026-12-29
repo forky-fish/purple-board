@@ -35,7 +35,7 @@ and the read round q1229b is merged (purple-orchestrator #922). Built and pushed
 - PBq1229b-7 (`claude/pbq1229b-7`, red `cb5ac90`): `gate7c`, `gate7d`. Measured in the real host: any control character but tab, LF, CR in one text
   takes the whole pane away, so the core cleans every text. `gate7` was red for one surviving mutant (a single ESC), test added.
 - PBq1229b-3 (`claude/pbq1229b-3`, red `8c355b5`): `gate3c`, `gate3d`. `gate3` was red for three surviving mutants, tests added; its suite was green.
-- PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6a` (started before the correction may be red), `gate6c`, `gate6m` (mutate.mjs on the changed
+- PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6c`, `gate6m` (mutate.mjs on the changed
   lines: judge survivors, add tests or ledger entries). Stacked on -3, -2 (#36) and #32: PR after their merges, take main in and run the suite again.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.

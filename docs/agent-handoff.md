@@ -32,7 +32,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 Audit lines: #12-#37 merged (`main` `fc60f4b`). In review: #38 (PBq1229b-3, wants a look in a real browser), #39 (PBq1229-6), #40 (PBq1229b-10),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
-- PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n` green, `gate6o` green for agents.js, `gate6q` for file.js, `gate6p` looks for a test that fell once under load (mutate.mjs on the changed
+- PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n` green, `gate6o` green for agents.js, `gate6q` green for file.js (18 of 18); the comment-only control fell once in `gate6o`, six suite runs in `gate6p` were all green, so the test is not named (mutate.mjs on the changed
   lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). Stacked on #38: PR after its merge, take main in and run the suite again.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.

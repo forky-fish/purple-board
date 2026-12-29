@@ -31,7 +31,7 @@ export const BUILTIN = {
   notes,
   artifacts,
   ports,
-  card: fileModule({ id: 'card', title: 'Card', file: '.claude/dock.md' }),
+  card: fileModule({ id: 'card', title: 'Card', file: '.claude/dock.md', confine: true }),
   git: gitTab,
   help,
 }
@@ -224,6 +224,7 @@ function io($, c) {
     readFile: (path) => $.fs.read(path),
     writeFile: (path, text) => replaceFile($, path, text, true),
     exists: (path) => $.fs.exists(path),
+    realPath: async (path) => (await $.fs.stat(path, { resolve: true })).realPath,
     list: (path) => $.fs.list(path),
     agents: () => $.agent.list(),
     messages: () => $.session.messages(),

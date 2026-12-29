@@ -111,7 +111,7 @@ After `/reload-plugins`, `/sdock` comes back with the next message you send.
 | **Notes** | a list per project and a global one, kept across sessions | `a` add · `j`/`k` move · `t` done · `d d` delete · `m` move list · `p` target list | alpha: just reworked |
 | **Artifacts** | artifacts published, attached (`/artifacts`) or linked in the session, as links | | experimental: links only, no preview in the pane |
 | **Ports** | TCP ports your processes listen on, project ones marked | | experimental |
-| **Card** | your `.claude/dock.md` (kept current by the `dock-card` skill) | | beta |
+| **Card** | your `.claude/dock.md` (kept current by the `dock-card` skill); a link out of the project is refused | | beta |
 | **Git** | repository picker for all repos below the session root; status, graph, branches | `o` pick repo · `s` `g` `b` views · `f` rescan | alpha: graph auto-width not working yet |
 | **Help** | how to use the dock and every tab | | beta |
 | tmux view | overview and digest in a tmux pane | | beta |

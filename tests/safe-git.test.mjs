@@ -686,3 +686,20 @@ test('a real partial clone still shows its changed file in every view', async ()
   assert.match(terminalView(f).text, /uncommitted: 1\n/)
   fs.rmSync(base, { recursive: true, force: true })
 })
+
+test('a partial clone whose status needs a missing object: every view says "not read", none says "no repository" or "clean"', async () => {
+  const base = tmp('sdock-clone-'), from = path.join(base, 'from'), repo = path.join(base, 'repo')
+  const g = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  const lines = Array.from({ length: 40 }, (_, i) => i + '\n').join('')
+  fs.mkdirSync(from); g('-C', from, 'init', '-q', '-b', 'main'); g('-C', from, 'config', 'uploadpack.allowFilter', 'true')
+  fs.writeFileSync(path.join(from, 'a.txt'), lines); g('-C', from, 'add', '-A'); g('-C', from, 'commit', '-q', '-m', 'one')
+  fs.rmSync(path.join(from, 'a.txt')); fs.writeFileSync(path.join(from, 'b.txt'), lines + 'more\n'); g('-C', from, 'add', '-A'); g('-C', from, 'commit', '-q', '-m', 'two')
+  g('clone', '-q', '--filter=blob:none', 'file://' + from, repo)
+  g('-C', repo, 'reset', '-q', '--soft', 'HEAD~1') // to see the rename, git compares with the first version of a.txt, which is not here
+  for (const [who, call] of Object.entries(CALLERS)) {
+    const r = await call(repo, { ...env })
+    assert.equal(r.dirty, null, who)
+    assert.match(r.text, /status not read/, who); assert.doesNotMatch(r.text, /clean|Not a git repository/, who)
+  }
+  fs.rmSync(base, { recursive: true, force: true })
+})

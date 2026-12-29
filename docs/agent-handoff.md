@@ -40,7 +40,7 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
 #37 (PBq1229b-7) has main `b3fdad3` in it (`778c3fd`, its reviewer knows); its suite is `suite2`: note the result in the PR.
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a`, `gate1b`, `gate1c`. Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. It touches the lines of #37 in `ui.render`: whoever merges later takes main in and runs the suite again.
-Reviewer's notes N1-N3 on #32 (tests for replacing a file through a link): `~/Workspaces/.heavy-logs/pb3132-p23/part32.md`, still to become a register line.
+Notes of the reviews of #32 and #36: lines PBq1229b-11 and -12 (after -1) in purple-orchestrator #937, in review.
 - PBq1229b-10 (docs, `claude/pbq1229b-10`): `gate10`. PBq1229-6 (one test, `claude/pbq1229-6`): `pb-q1229-gate6`, the run queued at 18:13. Claim both too.
 PR texts ready: `pb3.md` (-3, put the suite of `gate3e` in). Next: -4 after -3; -8 after -6; -9 after -8.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

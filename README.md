@@ -132,7 +132,7 @@ not listed does nothing: it neither loads data nor records events.
   "tabs": [
     "overview", "notes", "git", "help",
     { "id": "todo", "title": "Todo", "file": "TODO.md" },
-    { "id": "status", "title": "Status", "command": ["git", "status", "--short"] }
+    { "id": "disk", "title": "Disk", "command": ["df", "-h", "."] }
   ]
 }
 ```
@@ -140,7 +140,9 @@ not listed does nothing: it neither loads data nor records events.
 `<project>/.claude/dock.json` overrides the list for one project. Besides the built-in tabs,
 a list can add **file tabs** (a Markdown file rendered) and, in the global config only,
 **command tabs** (a command's output, run without a shell). A project config cannot add
-command tabs, so a cloned repository can never make the dock run anything.
+command tabs, so a cloned repository can never make the dock run anything. A git command
+in a command tab runs as you wrote it, without the protection of the `git` tab: in a folder from
+someone else its config can start programs.
 
 Built-in tab ids: `overview`, `plan`, `sessions`, `agents`, `notes`, `artifacts`, `ports`,
 `card`, `git`, `help`.

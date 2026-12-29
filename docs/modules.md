@@ -77,7 +77,7 @@ Two optional JSON files choose the tabs and their order:
   "tabs": [
     "overview", "plan", "sessions", "notes", "artifacts", "git",
     { "id": "todo", "title": "Todo", "file": "TODO.md" },
-    { "id": "status", "title": "Status", "command": ["git", "status", "--short"] }
+    { "id": "disk", "title": "Disk", "command": ["df", "-h", "."] }
   ]
 }
 ```

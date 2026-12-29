@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#41 merged (`main` `0c645d0`; #38 was checked in Firefox by brain:2). In review: #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
+Audit lines: #12-#41 merged (`main` `0c645d0`; #38 was checked in Firefox by brain:2). In review: #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` green, result sent), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`, one mutant showed needless code, taken out in `4480946`: `gate13d`, `gate13e`, then the PR (low).

@@ -122,6 +122,7 @@ async function init($) {
     tab: tabs[0].id,
     view: emptyView(),
     busy: false,
+    openedAt: Date.now(),
     // Persistent per-session data of a module (saved with the session). The id is always an own key of
     // state.modules: an inherited member is not data, and `modules[id] = …` with the id "__proto__" would
     // replace the prototype instead of adding a key.
@@ -147,7 +148,7 @@ async function init($) {
       if (await $.fs.exists(cmdFile)) {
         const cmd = await readJson($, cmdFile)
         await $.fs.write(cmdFile, '{}')
-        if (cmd?.reset) await reset($)
+        if (cmd?.reset >= ctx.openedAt) await reset($) // an older one meant what was shown before this start
       }
       if (await isOpen($)) await refresh($)
     } catch { /* next tick */ }

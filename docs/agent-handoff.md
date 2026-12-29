@@ -11,7 +11,8 @@ and project folder; they never touch `~/.claude/session-dock`.
 
 `node scripts/mutate.mjs <file> [--jobs 8] [--negate|--extra] [--list]` mutates a scratch copy (never the checkout), per
 the orchestrator's `docs/mutation-contract.md` (baseline first, neutral control, killed/survived/timeout/invalid).
-Survivors that no test should kill go into `docs/survivors.json`; `tests/survivors.test.mjs` fails on a stale line.
+Survivors that no test should kill go into `docs/survivors.json`; `tests/survivors.test.mjs` fails on a stale line, so `mutate.mjs`
+counts every mutant of a listed line as killed, an equivalent one too (seen 2026-12-29, not fixed).
 Never mutate code that sends signals or deletes: here that is `killGroup` and its callers in `scripts/mutate.mjs`.
 Round H1 (2026-12-24), kill rate before the round -> now (`--jobs 8`, base operators; `--negate` and `--extra` also run):
 
@@ -29,11 +30,10 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#19, #21 and #22 merged. In review: #20 (PBq1224b-5), #23 (PBq1224b-7), #24 (PBq1228-1, tier sec), #25
+Audit lines: #12-#19 and #21-#23 merged. In review: #20 (PBq1224b-5), #24 (PBq1228-1, tier sec), #25
 (PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), #27 (PBQ2-5), #28 (PBq1224b-9), purple-orchestrator #896 (new row
 PBq1229-2, the plugin's own writes). Before a push check that the branch's PR is still open.
-Gates in heavy-run: `pb-q1229-mut8c` (last automatic mutants of #24; put the result in its text),
-`-gate22` (PBq1229-3, `claude/pbq1229-3` `aa0a647`, built on #26: PR after its merge), `-gate23` (a test for
+Gates in heavy-run: `pb-q1229-gate22` and `-gate22r` (PBq1229-3, `claude/pbq1229-3` `aa0a647`, built on #26: PR after its merge), `-gate23` (a test for
 the note on #21, `claude/pbq1224b-6-test`: PR on green, #21 is merged). On green open the PRs.
 Then PBq1228-3 (after PBq1228-1). Worktrees:
 `~/Workspaces/.worktrees/{pbq2-5,pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.

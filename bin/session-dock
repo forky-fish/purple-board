@@ -352,6 +352,10 @@ function guardRequest(req, port) {
 function serve(dir) {
   const http = require('http');
   const port = Number(process.env.SESSION_DOCK_PORT || 7777);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) { // listen would throw, before there is an 'error' event
+    console.error(`session-dock: SESSION_DOCK_PORT is no port number: ${JSON.stringify(process.env.SESSION_DOCK_PORT)}`);
+    process.exit(1);
+  }
   const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'));
   const server = http.createServer((req, res) => {
     const refused = guardRequest(req, port);

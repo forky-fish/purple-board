@@ -301,7 +301,9 @@ function watch(dir) {
   };
   draw();
   const file = cardPath(dir);
-  try { fs.watch(path.dirname(file), { persistent: true }, () => setTimeout(draw, 100)); } catch { /* polling below */ }
+  // One save is several events, and each draw runs git: wait until 100 ms pass without a further event.
+  let pending;
+  try { fs.watch(path.dirname(file), { persistent: true }, () => { clearTimeout(pending); pending = setTimeout(draw, 100); }); } catch { /* polling below */ }
   setInterval(draw, REFRESH_MS);
   process.stdout.on('resize', draw);
 }

@@ -30,7 +30,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#39 merged (`main` `6475aae`; #38 was checked in Firefox by brain:2). In review: #40 (PBq1229b-10), #41 (PBq1229b-14), #42 (PBq1229b-6), #43 (PBq1229b-11),
+Audit lines: #12-#39 merged (`main` `6475aae`; #38 was checked in Firefox by brain:2). In review: #40 (PBq1229b-10), #41 (PBq1229b-14), #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a` 9 of 10 (one timeout, moved to `gate1c`), `gate1c`, `gate1f` (`gate1e`: suite 285/285, but the comment-only control fell, an unstable test; handmut90 names it now). Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. Main `fc60f4b` is in it (also in -6, -10).

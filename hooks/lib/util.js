@@ -102,10 +102,13 @@ export async function gitStatus(run, count, args) {
 // than tab, line feed and carriage return. Texts come from files, commands, commits and titles, so the constructors that
 // the modules get clean every text on its way out. A terminal sequence goes as a whole, not only its ESC.
 const SEQUENCE = new RegExp([
-  /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]/, // CSI: colour, cursor
-  /(?:\x1b[\]PX^_]|[\x9d\x90\x98\x9e\x9f])[^\x07\x1b\x80-\x9f\r\n]*(?:\x07|\x1b\\|\x9c)?/, // title, link and other strings; one without an end takes its line at most
+  /\x1b\[[0-?]*[ -/]*[@-~]/, // CSI: colour, cursor
+  /\x1b[\]PX^_][^\x07\x1b\x80-\x9f\r\n]*(?:\x07|\x1b\\|\x9c)?/, // title, link and other strings; one without an end takes its line at most
   /\x1b[ -/]+[0-~]/, // character set
   /\x1b[0-?DEHMNOZcno|}~]/, // one character: save the cursor, reset
+  // the same in one character. A text that was decoded wrongly holds these too: only a whole sequence goes, no word of the text
+  /\x9b[0-?]+[ -/]*[@-~]/,
+  /[\x9d\x90\x98\x9e\x9f][^\x07\x1b\x80-\x9f\r\n]*(?:\x07|\x1b\\|\x9c)/,
 ].map((r) => r.source).join('|'), 'g')
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g
 export const printable = (v) => (typeof v === 'string' ? v.replace(SEQUENCE, '').replace(CONTROL, '') : v)

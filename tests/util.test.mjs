@@ -160,7 +160,8 @@ test('printable: rarer sequences leave nothing to read, a string without an end 
     ...['P', '_', '^', 'X', ']'].flatMap((c) => [[`a${E}${c}1;2 body${ST}b`, 'ab'], [`a${E}${c}1;2 body\x07b`, 'ab']]), // DCS, APC, PM, SOS, OSC
     ...['\x90', '\x9f', '\x9e', '\x98', '\x9d'].map((c) => [`a${c}1;2 body\x9cb`, 'ab']), // the same in one character
     ['\x9b31mred\x9b0m', 'red'], ['\x9b?25lx', 'x'], ['a\x9b1;3\nb', 'a1;3\nb'],
-    [`a${E}]0;title\nnext line\x07 end`, 'a\nnext line end'], [`a${E}]0;title\r\nnext`, 'a\r\nnext'], [`a${E}Pbody`, 'a'], [`a\x9dtitle\nb`, 'a\nb'],
+    [`a${E}]0;title\nnext line\x07 end`, 'a\nnext line end'], [`a${E}]0;title\r\nnext`, 'a\r\nnext'], [`a${E}Pbody`, 'a'],
+    ['a \x9bend', 'a end'], ['a\x9f text\nb', 'a text\nb'], ['\x98a\x9d b\x90c\x9e', 'a bc'], // no whole sequence in one character: the text stays
     [`a${E}]0;title${E}[31mb`, 'ab'], [`a${E}]0;title\x9b31mb`, 'ab'], // the next sequence ends it
     ['7 and 31m, P1 ]0; [31m', '7 and 31m, P1 ]0; [31m'],
   ]) assert.equal(u.printable(text), want, JSON.stringify(text))

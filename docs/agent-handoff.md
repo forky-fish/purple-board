@@ -33,9 +33,10 @@ Audit lines: #12-#16 and #18 merged. In review: #17 (PBQ2-3), #19-#22 (PBq1224b-
 PBq1224b-9 and PBQ2-5 from the reviews of #15 and #16; claim them once it is merged and the register is rebuilt).
 Pushed, no PR yet: `claude/pbq1228-1` (`febb411`), `claude/pbq1228-2` (`e8fbc02`, PR base is `claude/pbq1228-1`).
 Gates in heavy-run: `pb-q1229-gate19` (#17, #19-#22 on `main` `412b57c`, mutants of #17; replaces the red `-gate15`, which had one wrong
-test of PBq1228-2 and one equivalent mutant), `-gate13v` and `-gate13w` (PBq1228-1, two halves of the mutants), `-mut8a` and `-mut8b` (`mutate.mjs` on
-`hooks/lib/util.js`), `-gate18` (PBq1228-2). On green open the PRs and
-request the review (PBq1228: tier sec). New row PBq1228-3 (older display faults): purple-orchestrator #886. Worktrees:
+test of PBq1228-2 and one equivalent mutant), `-gate13v` and `-gate13u` (PBq1228-1, the last 36 mutants), `-mut8a` and `-mut8b` (`mutate.mjs` on
+`hooks/lib/util.js`), `-gate20a` and `-gate20b` (PBq1229-1). Green: `-gate13w` (PBq1228-1, 37 mutants), `-gate18` (PBq1228-2). On green open the PRs and
+request the review (PBq1228: tier sec). PBq1229-1 (medium, a failed note write loses old notes): `claude/pbq1229-1` (`4f7e829`), built on the branch of #17; open its PR when #17 is
+merged, claim it once the register knows it. New row PBq1228-3 (older display faults): purple-orchestrator #886. Worktrees:
 `~/Workspaces/.worktrees/{pbq2-3,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and

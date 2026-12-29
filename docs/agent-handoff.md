@@ -36,7 +36,7 @@ and the read round q1229b is merged (purple-orchestrator #922). Built and pushed
   lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). Stacked on #38: PR after its merge, take main in and run the suite again.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
-#37 (PBq1229b-7) has main `b3fdad3` in it (`778c3fd`, its reviewer knows); its suite is `suite2`: note the result in the PR.
+#37 (PBq1229b-7) has main `b3fdad3` in it (`778c3fd`, its reviewer knows); its suite is green (258 of 258, `suite1`), noted in the PR.
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a`, `gate1b`, `gate1c`. Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. It touches the lines of #37 in `ui.render`: whoever merges later takes main in and runs the suite again.
 Notes of the reviews of #32 and #36: lines PBq1229b-11 and -12 (after -1) in purple-orchestrator #937, in review.

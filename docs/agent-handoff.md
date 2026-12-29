@@ -31,12 +31,13 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#40 merged (`main` `e77bba2`; #38 was checked in Firefox by brain:2). In review: #41 (PBq1229b-14), #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium),
+Audit lines: #12-#40 merged (`main` `e77bba2`; #38 was checked in Firefox by brain:2). In review: #41 (PBq1229b-14), #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` runs it; send the result), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`, one mutant showed needless code, taken out in `4480946`: `gate13d`, `gate13e`, then the PR (low).
 - PBq1229b-4 (#44) overlaps with -1 (#45) in the timer of `hooks/register.js`: the second one to merge puts `openedAt` into `open()` and the check into `start()`, and two tests of -1 write `{"reset":1}`.
 A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE` in the log); then a register line for it.
+`suite4` runs #41, #43, #44, #45 on `main` `e77bba2`.
 Next: -8 after -6; -9 after -8; -12 after -1.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),

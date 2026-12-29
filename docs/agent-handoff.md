@@ -31,10 +31,9 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
+Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #46 (PBq1229b-13), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
-- PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`, one mutant showed needless code, taken out in `4480946`: `gate13d`, `gate13e`, then the PR (low).
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n` runs it, with brain:7's random runs. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.
 A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE` in the log); then a register line for it.
 `suite4` green: #43, #44, #45 each on `main` `73392ac` (told brain:1).

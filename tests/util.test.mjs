@@ -113,6 +113,7 @@ test('firstLine: skips fences, rules and empty lines; strips Markdown markers', 
   assert.equal(u.firstLine(''), '')
   assert.equal(u.firstLine(undefined), '')
   assert.equal(u.firstLine('# Title'), 'Title')
+  assert.equal(u.firstLine('  plain \t'), 'plain')
   assert.equal(u.firstLine('###### Six'), 'Six')
   assert.equal(u.firstLine('> quoted'), 'quoted')
   assert.equal(u.firstLine('- [ ] todo item'), 'todo item')

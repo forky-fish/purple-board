@@ -62,7 +62,8 @@ export default {
     }))
     if (g.branch !== undefined && g.branch !== null) {
       const sync = g.ahead || g.behind ? ' ↑' + (g.ahead || 0) + ' ↓' + (g.behind || 0) : ''
-      out.push(el.Text({ key: 'branch', children: ['⎇ ' + (g.branch || 'detached') + sync + ' · ' + (g.dirty ? g.dirty + ' uncommitted' : 'clean')] }))
+      out.push(el.Text({ key: 'branch', children: ['⎇ ' + (g.branch || 'detached') + sync + ' · ' + (g.dirty ? g.dirty + ' uncommitted' : g.dirty === null ? 'status not read' : 'clean')] }))
+      if (g.filterNote) out.push(el.Text({ key: 'filters', color: 'yellow', children: [g.filterNote] }))
     } else {
       out.push(el.Text({ key: 'branch', dimColor: true, children: ['no git repository'] }))
     }

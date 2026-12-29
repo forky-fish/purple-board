@@ -15,7 +15,7 @@ const SAFE = ['git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/nu
 function make({ answer = () => null, files = {}, find = '', root = '/r', run } = {}) {
   const calls = [], live = {}, store = {}
   const ctx = {
-    root, calls, invalidated: 0, refreshed: 0, resized: [], sized: false,
+    root, calls, gitConfigCount: async () => undefined, invalidated: 0, refreshed: 0, resized: [], sized: false,
     data: (id, fresh) => (store[id] ??= fresh()), live: (id) => (live[id] ??= {}),
     invalidate: () => { ctx.invalidated++ }, refresh: async () => { ctx.refreshed++; await git.load(ctx) }, resize: async (s) => { ctx.resized.push(s) },
     readFile: async (p) => { if (!(p in files)) throw new Error('ENOENT'); return files[p] },
@@ -23,6 +23,7 @@ function make({ answer = () => null, files = {}, find = '', root = '/r', run } =
       calls.push({ argv, timeout, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
       assert.deepEqual(argv.slice(0, 7), SAFE)
+      if (argv.includes('--show-scope')) return { exitCode: 0, stdout: 'command\0log.showsignature\0' } // no filter in any config
       const out = answer(argv.slice(7), cwd, argv)
       return out === null ? { exitCode: 128, stdout: 'x', stderr: '' } : { exitCode: 0, stdout: out + '\n\n' }
     }),
@@ -104,16 +105,20 @@ test('status view: header variants and sync texts', async () => {
   assert.deepEqual([find(c, 'more').children[0], find(c, 'more').dimColor], ['… 5 more', true])
   const exact = await load('## main', null, many.slice(0, 40))
   assert.equal(find(exact, 'more'), undefined)
-  const fail = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
-  await git.load(fail)
-  assert.deepEqual([find(fail, 'none').children[0], find(fail, 'none').dimColor], ['Not a git repository.', true])
+  // no status: in a repository it was not read; without one git finds no folder of its own either
+  for (const [inside, key, words, dim] of [['.git', 'unread', /^status not read: /, undefined], [null, 'none', /^Not a git repository\.$/, true]]) {
+    const fail = make({ answer: (a) => (a[0] !== 'rev-parse' ? null : a[1] === '--git-dir' ? inside : '/r'), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
+    await git.load(fail)
+    assert.match(find(fail, key).children[0], words); assert.equal(find(fail, key).dimColor, dim)
+    assert.equal(find(fail, key === 'none' ? 'unread' : 'none'), undefined)
+  }
 })
 
 test('status view: git runs with the safe options in the repository, with its timeouts', async () => {
   const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'status' ? '## main' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
   await git.load(ctx)
   const status = ctx.calls.find((c) => c.argv[7] === 'status')
-  assert.deepEqual(status.argv.slice(7), ['status', '--porcelain=v1', '-b'])
+  assert.deepEqual(status.argv.slice(7), ['status', '--porcelain=v1', '-b', '--ignore-submodules=dirty'])
   assert.deepEqual([status.timeout, status.cwd], [8000, '/r'])
   assert.deepEqual(ctx.calls.find((c) => c.argv[7] === 'stash').argv.slice(7), ['stash', 'list'])
   const find_ = ctx.calls.find((c) => c.argv[0] === 'find')

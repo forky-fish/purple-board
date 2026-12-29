@@ -1,6 +1,6 @@
 // Git: pick a repository at or below the session root and look at it as status, graph or branches.
 // The overview and digest keep using the session root's repository (ctx.view.git).
-import { SAFE_GIT, ago, basename, plural, spacer } from '../lib/util.js'
+import { SAFE_GIT, ago, basename, filterNote, gitStatus, plural, spacer } from '../lib/util.js'
 
 const MAX_REPOS = 150
 const PICK_PAGE = 15
@@ -80,9 +80,10 @@ function branchLabel(repo) {
 // ---- views -----------------------------------------------------------------------------
 
 async function loadStatus(ctx, cwd) {
-  const out = await git(ctx, cwd, ['status', '--porcelain=v1', '-b'])
+  const { out, off, unread } = await gitStatus((args, env) => ctx.run(['git', ...SAFE_GIT, ...args], 8000, cwd, env), await ctx.gitConfigCount(), ['--porcelain=v1', '-b'])
+  if (unread) return { unread }
   if (out === null) return null
-  const lines = out.split('\n')
+  const lines = out.replace(/\s+$/, '').split('\n')
   const head = (lines.shift() || '').replace(/^## /, '')
   const m = head.match(/^(.*?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/)
   const track = m?.[3] || ''
@@ -95,11 +96,13 @@ async function loadStatus(ctx, cwd) {
     gone: /gone/.test(track),
     files: lines.filter(Boolean),
     stash: stash ? stash.split('\n').length : 0,
+    off,
   }
 }
 
 function renderStatus(ctx, el, s) {
   if (!s) return [el.Text({ key: 'none', dimColor: true, children: ['Not a git repository.'] })]
+  if (s.unread) return [el.Text({ key: 'unread', color: 'yellow', children: ['status not read: git gave no answer, or this repository’s config names programs that could not be switched off.'] })]
   const files = s.files.slice(0, MAX_FILES).map((line, i) => {
     const code = line.slice(0, 2)
     const color = code === '??' ? 'gray' : /[UD]/.test(code) ? 'red' : code[0] !== ' ' ? 'green' : 'yellow'
@@ -116,6 +119,7 @@ function renderStatus(ctx, el, s) {
       el.Text({ color: s.ahead || s.behind ? 'yellow' : 'green', children: [sync] }),
     ] }),
     el.Text({ key: 'counts', dimColor: true, children: [plural(s.files.length, 'changed file') + ' · ' + s.stash + (s.stash === 1 ? ' stash entry' : ' stash entries')] }),
+    ...(s.off.length ? [el.Text({ key: 'filters', color: 'yellow', children: [filterNote(s.off)] })] : []),
     spacer(el, 'gap1'),
     ...(files.length ? files : [el.Text({ key: 'clean', color: 'green', children: ['working tree clean'] })]),
     ...(s.files.length > MAX_FILES ? [el.Text({ key: 'more', dimColor: true, children: ['… ' + (s.files.length - MAX_FILES) + ' more'] })] : []),

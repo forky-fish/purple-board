@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#44, #46, #47 merged (`main` `f58c01e`; #38 was checked in Firefox by brain:2). In review: #48 (PBq1229b-9), #45 (PBq1229b-1, `/clear`, medium, `95e6145`),
+Audit lines: #12-#44, #46-#48 merged (`main` `db4836e`; #38 was checked in Firefox by brain:2). In review: #45 (PBq1229b-1, `/clear`, medium, `95e6145`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n`: 308/308, brain:7's random runs clean, 9 of 10 mutants; the tenth was built wrongly, `b-1p.json` has it right (twice). The last run is `jobb1p.sh` as `pb-q1229b-gate1p`. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.
@@ -40,10 +40,10 @@ A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1
 Register lines to write (one PR in purple-orchestrator, with the unstable test when it has a name), from the review of #41: N1 the rule test does not notice `mkdirSync` right below `tmpdir()`; N2 `remove` stops at the first error (a read-only folder with content) and leaves the rest; N4 SIGKILL on `mutate.mjs` leaves `sd-mutate-*`.
 - purple-orchestrator #955: register lines -15 (test folders) and -16 (a table row with an option is dropped in the terminal view), in review.
 - #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #47 is merged too (`main` `f58c01e`). #45 has all of it at `95e6145`; full run done: 320/320, 38 of 39 mutants, sent to brain:7; the verdict is open.
-- PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, fix `b185abd`, `pb-q1229b-gate15b`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16` green, 305/305, 4/4, text `pb16.md`) are pushed and claimed; PRs after #45 and #48.
+- PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, fix `b185abd`, `pb-q1229b-gate15b`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16` green, 305/305, 4/4, text `pb16.md`) are pushed and claimed; PRs after #45.
 - purple-orchestrator #957 is merged: lines -17 and -18. PBq1229b-18 (worktree `pbq1229b-18` on -16 with `main`, red `5042fbf`, `pb-q1229b-gate18` green, 306/306, 7/7, text `pb18.md`) is pushed and claimed. PBq1229b-17 (worktree `pbq1229b-17` on #45, red `da2d785`, change `623030f`, `pb-q1229b-gate17` and `-gate17m`) is committed locally; it carries the test for the mutant that survives in #45 ("the model is read after the check"): name it in both pull requests. Push after the merge of #45.
-- #46 is merged. Notes for a line (review of #46, no conditions): N1, in text decoded wrongly (UTF-8 read as Latin-1) `printable` drops what is between a `ß` and a later `Ü` of the line (U+009F … U+009C); N2, older: a lone `ESC \` leaves its backslash, and the screen title `ESC k` stays readable.
-Next: -15, -16 after -9, -12 and -17 after -1, -18 after -9.
+- purple-orchestrator #961: lines -19 (notes of the review of #48) and -20 (notes of the review of #46), in review.
+Next: the pull requests of -15, -16, -18 (texts `pb16.md`, `pb18.md`) and -17 after the merge of #45; then -12, -19 after -18, -20.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

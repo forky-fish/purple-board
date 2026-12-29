@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { ROOT } from './helpers.mjs'
-import { FILTER_QUERY } from '../hooks/lib/util.js'
+import { CONFIG_LIST } from '../hooks/lib/util.js'
 
 let n = 0
 // A fresh copy of the module per test: it keeps its session in module variables.
@@ -26,7 +26,7 @@ function fakeApi({ files = {}, gitAnswers = {}, open = false, usage, root = '/pr
       log.runs.push({ argv, ...o })
       const key = argv.slice(1).join(' ').replace(/^(-c \S+ )+/, '')
       const answer = state.gitAnswers[key]
-      if (answer === undefined && argv.includes('--show-scope')) return { exitCode: 1, stdout: '' } // no filter in any config
+      if (answer === undefined && argv.includes('--show-scope')) return { exitCode: 0, stdout: 'command\0log.showsignature\0' } // no filter in any config
       if (answer instanceof Error) throw answer
       return answer === undefined ? { exitCode: 128, stdout: '' } : { exitCode: 0, stdout: answer + '\n' }
     } },
@@ -221,7 +221,7 @@ test('loadView: session, usage and git facts, commits since the start head, name
   assert.deepEqual(b.git, {}); assert.equal(b.usage.costUsd, undefined)
   const nobranch = await boot({ gitAnswers: { 'branch --show-current': '' } })
   await nobranch.fire('session.start', {}); await nobranch.fire('turn.complete', {})
-  assert.deepEqual(stateOf(nobranch.api).view.git, { branch: '', head: null, dirty: 0, status: '', log: '' })
+  assert.deepEqual(stateOf(nobranch.api).view.git, { branch: '', head: null, dirty: null, status: '', log: '' })
 })
 
 test('git facts: argv, working directory and timeout of every call', async () => {
@@ -233,7 +233,7 @@ test('git facts: argv, working directory and timeout of every call', async () =>
   // PB-4: every call starts with the safe options (tests/safe-git.test.mjs runs them in a repository that names helpers)
   const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
   assert.ok(git.length >= 6 && git.every((r) => JSON.stringify(r.argv.slice(1, 7)) === JSON.stringify(SAFE)))
-  assert.deepEqual(git.map((r) => r.argv.slice(7).join(' ')).slice(-6), ['branch --show-current', 'rev-parse --short HEAD', FILTER_QUERY.join(' '), 'status --short --ignore-submodules=dirty', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
+  assert.deepEqual(git.map((r) => r.argv.slice(7).join(' ')).slice(-6), ['branch --show-current', 'rev-parse --short HEAD', CONFIG_LIST.join(' '), 'status --short --ignore-submodules=dirty', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
 })
 
 test('tool.call: results pass through, modules see the event, subagents are ignored, saves are throttled', async () => {

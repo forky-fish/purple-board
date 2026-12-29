@@ -92,11 +92,12 @@ for (const why of ['full', 'noRename']) {
       await p.press('done', scope === 'project' ? 0 : 1) // every kind of change
       assert.deepEqual([read(file), names(file)], [before, folder], scope)
       p.host[why] = false
+      ;(await p.input()).onInput?.('a new note!'); assert.equal((await p.input()).value, 'a new note!') // a redraw keeps what is typed since
+      ;(await p.input()).onInput?.('a new note')
       await p.add(scope, (await p.input()).value) // the same text once more
       assert.deepEqual([read(file), names(file)], [before + '- [ ] a new note\n', folder], scope)
       assert.doesNotMatch(await p.text(), /not saved/)
       assert.equal(await p.input(), undefined)
-      p.host[why] = false
       await p.press('del', scope === 'project' ? 1 : 2) // back to the start for the other list
       assert.equal(read(file), before)
     }

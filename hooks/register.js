@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus } from './lib/util.js'
+import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus, isMissing } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -98,7 +98,7 @@ export async function pruneRecords($, dir, now = Date.now()) {
   try {
     const base = dir + '/sessions'
     for (const entry of await $.fs.list(base)) {
-      if (entry.kind === 'file' && entry.name.endsWith('.json') && now - entry.mtimeMs > KEEP_RECORDS_MS) {
+      if (entry.kind === 'file' && /\.(json|tmp)$/.test(entry.name) && now - entry.mtimeMs > KEEP_RECORDS_MS) {
         try { await $.fs.remove(base + '/' + entry.name) } catch { /* next start */ }
       }
     }
@@ -156,11 +156,45 @@ async function init($) {
   return ctx
 }
 
+async function isReadOnly($, path) {
+  try { return (await $.process.run(['test', '-w', path], { cwd: ctx.root, timeoutMs: 5000 })).exitCode === 1 } catch { return false }
+}
+
+// `$.fs.write` is not one step: cut short (a full disk), it leaves the file empty or half written. So the text goes into
+// a file next to it, and `$.fs.rename` puts that in its place in one step. The file behind a link is replaced, not the link.
+let oneStep = false // true once this host has shown that it has $.fs.rename (Claude Code 2.1.333)
+async function replaceFile($, path, text, keepReadOnly) {
+  const id = '.' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.tmp'
+  if (!oneStep) {
+    // A plugin may not ask whether a call is there, only call it: with no such file, a host that has it says "missing".
+    try { await $.fs.rename(path + id, path + id) } catch (error) { oneStep = isMissing(error) }
+    if (!oneStep) return $.fs.write(path, text)
+  }
+  let target
+  try {
+    target = (await $.fs.stat(path, { resolve: true })).realPath
+    if (!target) return $.fs.write(path, text) // a link whose file is not there yet: nothing to lose
+  } catch (error) {
+    if (!isMissing(error)) throw error
+    target = path
+    keepReadOnly = false
+  }
+  // rename replaces a read-only file too, which a write would refuse
+  if (keepReadOnly && await isReadOnly($, target)) throw new Error('the file is read-only')
+  try {
+    await $.fs.write(target + id, text)
+    await $.fs.rename(target + id, target)
+  } catch (error) {
+    try { await $.fs.remove(target + id) } catch { /* it was never made */ }
+    throw error
+  }
+}
+
 // What modules may do, as closures over this dispatch's $ (the plugin API never leaves this file).
 function io($) {
   return {
     readFile: (path) => $.fs.read(path),
-    writeFile: (path, text) => $.fs.write(path, text),
+    writeFile: (path, text) => replaceFile($, path, text, true),
     exists: (path) => $.fs.exists(path),
     list: (path) => $.fs.list(path),
     agents: () => $.agent.list(),
@@ -240,7 +274,7 @@ async function save($, force) {
   lastSaved = now
   try {
     const record = { v: 2, updatedAt: now, state: ctx.state, view: ctx.view }
-    await $.fs.write(ctx.dir + '/sessions/' + ctx.sessionId + '.json', JSON.stringify(record, null, 1))
+    await replaceFile($, ctx.dir + '/sessions/' + ctx.sessionId + '.json', JSON.stringify(record, null, 1))
   } catch { /* the dock never breaks a session */ }
 }
 

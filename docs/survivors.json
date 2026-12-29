@@ -33,7 +33,7 @@
   },
   {
     "file": "bin/session-dock",
-    "line": "try { fs.watch(path.dirname(file), { persistent: true }, () => setTimeout(draw, 100)); } catch { /* polling below */ }",
+    "line": "try { fs.watch(path.dirname(file), { persistent: true }, () => { clearTimeout(pending); pending = setTimeout(draw, 100); }); } catch { /* polling below */ }",
     "operator": "true -> false",
     "class": "equivalent",
     "evidence": "read",

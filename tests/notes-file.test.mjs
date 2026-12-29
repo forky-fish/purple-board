@@ -115,6 +115,8 @@ test('the browser view uses the same files: own file first, else the old one, wh
     assert.equal(fs.readFileSync(path.join(folder, fileOf(proj)), 'utf8'), '- [ ] from before\n- [ ] new\n') // the plugin's name for it
     for (const text of ['from before', 'new']) await post({ op: 'delete', scope: 'project', index: 0, text })
     assert.deepEqual(await list(), [])
+    fs.writeFileSync(path.join(folder, fileOf(proj)), '') // PBq1229-6: an own file of 0 bytes is the project's list too, an empty one
+    assert.deepEqual(await list(), [])
     assert.equal(fs.readFileSync(old, 'utf8'), '- [ ] from before\n')
   } finally {
     child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(base, { recursive: true, force: true })

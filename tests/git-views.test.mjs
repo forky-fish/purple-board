@@ -2,10 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
-import { ROOT } from './helpers.mjs'
+import { ROOT, tmp } from './helpers.mjs'
 
 const { default: git, parseGraphLine } = await import(path.join(ROOT, 'hooks', 'modules', 'git.js'))
 const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({ t: k, ...p })]))
@@ -236,7 +235,7 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
 })
 
 test('branches view: a branch name may contain the characters a separator could be made of', async () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sdock-branch-'))
+  const repo = tmp('sdock-branch-')
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
   const g = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, encoding: 'utf8' })
   g('init', '-q', '-b', 'main'); g('commit', '-q', '--allow-empty', '-m', 'one')

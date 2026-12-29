@@ -269,3 +269,30 @@ test('open: splits the tmux window with the dock; width, session and exit status
   assert.equal(gone.status, 1) // tmux could not be started
   p.cleanup(); fs.rmSync(bin, { recursive: true, force: true })
 })
+
+test('PBq1229b-8: a card whose real path is outside the folder is refused; one inside, and the one the person set, are read', () => {
+  const p = project('MINE\n'), out = tmp('sdock-out-'), card = path.join(p.proj, '.claude', 'dock.md'), secret = path.join(out, 'dock.md')
+  fs.writeFileSync(secret, 'SECRET\n'); fs.writeFileSync(path.join(p.proj, 'in.md'), 'INSIDE\n')
+  const put = (target) => { fs.rmSync(card); fs.symlinkSync(target, card) }, flat = (r) => r.text.replace(/\s+/g, ' ')
+  const refused = 'Refused: .claude/dock.md is not a path inside the session folder.'
+  put(secret); let r = p.render(); assert.ok(flat(r).includes(refused)); assert.ok(!r.text.includes('SECRET')); assert.ok(!/card updated|NO DOCK CARD/.test(r.text))
+  put('../in.md'); assert.match(p.render().text, /INSIDE\n\ncard updated/)
+  fs.rmSync(path.join(p.proj, '.claude'), { recursive: true }); fs.symlinkSync(out, path.join(p.proj, '.claude')); r = p.render(); assert.ok(flat(r).includes(refused)); assert.ok(!r.text.includes('SECRET'))
+  assert.match(run(p.home, ['render', p.proj], { SESSION_DOCK_FILE: secret }).text, /SECRET/)
+  const next = p.proj + '-2'; fs.mkdirSync(next); fs.writeFileSync(path.join(next, 'x.md'), 'NEXT DOOR\n'); fs.rmSync(path.join(p.proj, '.claude')); fs.mkdirSync(path.join(p.proj, '.claude')); fs.symlinkSync(path.join(next, 'x.md'), card)
+  assert.ok(flat(p.render()).includes(refused)) // a name that only begins like the folder's
+  fs.rmSync(card); fs.writeFileSync(card, 'MINE\n'); const alias = path.join(out, 'alias'); fs.symlinkSync(p.proj, alias)
+  assert.match(run(p.home, ['render', alias]).text, /MINE/) // the folder itself may be a link
+  p.cleanup()
+})
+
+test('PBq1229b-8: a card that is no regular file does not hold up the view', () => {
+  const p = project('x\n'), card = path.join(p.proj, '.claude', 'dock.md'), fifo = path.join(p.proj, 'pipe')
+  fs.rmSync(card); for (const f of [card, fifo]) assert.equal(spawnSync('mkfifo', [f]).status, 0)
+  const view = (extra) => spawnSync(process.execPath, [BIN, 'render', p.proj], { env: env(p.home, extra), encoding: 'utf8', timeout: 5000 })
+  for (const [extra, name] of [[{}, '.claude/dock.md'], [{ SESSION_DOCK_FILE: fifo }, 'pipe']]) {
+    const r = view(extra); assert.equal(r.status, 0, name); assert.ok(plain(r.stdout).replace(/\s+/g, ' ').includes(`Refused: ${name} is not a regular file.`), name)
+  }
+  fs.rmSync(card); fs.mkdirSync(card); assert.match(plain(view({}).stdout).replace(/\s+/g, ' '), /is not a regular file/)
+  p.cleanup()
+})

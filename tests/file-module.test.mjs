@@ -107,3 +107,32 @@ test('PBq1229b-6: no file, not read, empty and refused are told apart', async ()
   assert.equal(await say('docs/ok.md', true), 'Refused: docs/ok.md could not be checked (realpath -e gives no answer).')
   fs.rmSync(base, { recursive: true, force: true })
 })
+
+test('PBq1229b-8: the built-in card is confined too', async () => {
+  const { BUILTIN } = await import(path.join(ROOT, 'hooks', 'register.js'))
+  const { base, root, ctx } = setup(), card = path.join(root, '.claude', 'dock.md')
+  await BUILTIN.card.load(ctx); assert.equal(ctx.live('card').why, 'No file at .claude/dock.md.')
+  fs.mkdirSync(path.dirname(card)); fs.writeFileSync(card, 'my card'); assert.equal(await text(BUILTIN.card, ctx), 'my card')
+  fs.rmSync(card); fs.symlinkSync('../docs/ok.md', card); assert.equal(await text(BUILTIN.card, ctx), 'inside')
+  fs.rmSync(card); fs.symlinkSync(path.join(base, 'secret.md'), card); assert.equal(await text(BUILTIN.card, ctx), ''); assert.equal(ctx.live('card').refused, true)
+})
+
+test('PBq1229b-8: without a realpath that knows -e (macOS) the host is asked; when it does not know either, refused', async () => {
+  const { base, root, ctx } = setup(), mk = (file) => fileModule({ id: 'm', title: 'M', file, confine: true })
+  fs.symlinkSync(base, path.join(root, 'out')); fs.symlinkSync(path.join(base, 'nowhere.md'), path.join(root, 'dangling.md')); fs.symlinkSync(path.join(root, 'docs'), path.join(root, 'in'))
+  const say = async (file) => { const m = mk(file); await m.load(ctx); const d = ctx.live('m'); return d.text || d.why }
+  const outside = (f) => `Refused: ${f} is not a path inside the session folder.`, unchecked = (f) => `Refused: ${f} could not be checked (realpath -e gives no answer).`
+  const hostPath = async (p) => { fs.lstatSync(p); return fs.existsSync(p) ? fs.realpathSync(p) : undefined } // as $.fs.stat: a dangling link has no real path
+  for (const run of [async () => ({ exitCode: 1, stdout: '', stderr: 'illegal option -- e' }), async () => { throw new Error('spawn realpath ENOENT') }]) {
+    ctx.run = run; ctx.realPath = hostPath
+    assert.equal(await say('docs/ok.md'), 'inside'); assert.equal(await say('in/ok.md'), 'inside')
+    assert.equal(await say('none/such.md'), 'No file at none/such.md.')
+    assert.equal(await say('link.md'), outside('link.md')); assert.equal(await say('out/none.md'), outside('out/none.md')); assert.equal(await say('out/deep/none.md'), outside('out/deep/none.md'))
+    assert.equal(await say('dangling.md'), unchecked('dangling.md'))
+    ctx.realPath = async () => { throw new Error('$.fs.stat failed: EACCES') }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md'))
+    ctx.realPath = async (p) => { if (p.endsWith('ok.md')) throw new Error('$.fs.stat failed: EACCES'); return p }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // only the file: its folder does not decide
+    ctx.realPath = async () => { throw new Error('$.fs.stat failed: ENOENT') }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // not even the folder
+    ctx.realPath = async () => undefined; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // an older host
+    delete ctx.realPath; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md'))
+  }
+})

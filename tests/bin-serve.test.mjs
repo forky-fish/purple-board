@@ -351,3 +351,12 @@ test('serve: a usable port is passed on, and without the variable it is 7777', a
   }
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+test('PBq1229b-8: /state says "refused" for a card whose real path is outside the folder', async () => {
+  const s = await start({ card: 'x', records: [{ view: { session: { id: 's1' } } }] }), card = path.join(s.proj, '.claude', 'dock.md'), secret = path.join(s.base, 'secret.md')
+  fs.writeFileSync(secret, 'SECRET'); fs.rmSync(card); fs.symlinkSync(secret, card)
+  assert.equal((await s.parse('/state')).card, 'Refused: .claude/dock.md is not a path inside the session folder.')
+  fs.rmSync(card); fs.writeFileSync(card, 'my card'); assert.equal((await s.parse('/state')).card, 'my card'); s.stop()
+  const own = await start({ env: { SESSION_DOCK_FILE: secret }, records: [{ view: { session: { id: 's1' } } }] }); fs.mkdirSync(path.dirname(secret), { recursive: true }); fs.writeFileSync(secret, 'SECRET')
+  assert.equal((await own.parse('/state')).card, 'SECRET'); own.stop(); fs.rmSync(path.dirname(secret), { recursive: true, force: true })
+})

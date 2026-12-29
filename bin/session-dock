@@ -12,7 +12,7 @@
 // read it. Several sessions can share a directory: the newest one wins unless you pass
 // --session <id> (or set SESSION_DOCK_SESSION). SESSION_DOCK_HOME overrides ~/.claude/session-dock.
 
-// The card lives at <dir>/.claude/dock.md (override with SESSION_DOCK_FILE).
+// The card lives at <dir>/.claude/dock.md (override with SESSION_DOCK_FILE); a link out of <dir> is refused.
 // Live git facts (branch, last commit, uncommitted files) are appended below the card.
 
 'use strict';
@@ -358,12 +358,13 @@ function stateOverview(record, width) {
 
 function render(dir, width) {
   const file = cardPath(dir);
-  let source = null, stat = null;
-  try { stat = fs.statSync(file); source = clean(fs.readFileSync(file, 'utf8')); } catch { /* no card */ }
+  const { text, mtimeMs, refused } = readCard(dir);
   let body;
-  if (source !== null) {
-    body = renderMarkdown(source, width);
-    const age = Math.round((Date.now() - stat.mtimeMs) / 60000);
+  if (refused) {
+    body = wrap(clean(refused), width).map((l) => `${S.yellow}${l}${S.reset}`);
+  } else if (text !== undefined) {
+    body = renderMarkdown(clean(text), width);
+    const age = Math.round((Date.now() - mtimeMs) / 60000);
     const ageText = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.round(age / 60)} h ago`;
     while (body.length && body[body.length - 1] === '') body.pop();
     body.push('', `${age > 60 ? S.yellow : S.grey}card updated ${ageText}${S.reset}`);
@@ -454,8 +455,8 @@ function serve(dir) {
     const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
     const url = req.url.split('?')[0];
     if (url === '/state') {
-      const record = readState(dir);
-      return json(200, record ? { ...record, card: readCard(dir) } : {});
+      const record = readState(dir), card = readCard(dir);
+      return json(200, record ? { ...record, card: card.text ?? card.refused ?? '' } : {});
     }
     if (url === '/sessions') return json(200, { rows: sessionRows(), current: (readState(dir) || { view: { session: {} } }).view.session.id });
     if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(dir));
@@ -610,8 +611,21 @@ function sessionRows() {
   return rows.sort((a, b) => order[a.status] - order[b.status] || b.updatedAt - a.updatedAt);
 }
 
+// { text, mtimeMs }, { refused } when it is not to be read, {} when there is none. The card is a file of the project: its
+// real path must be inside the folder, unless the person named it with SESSION_DOCK_FILE.
 function readCard(dir) {
-  try { return fs.readFileSync(cardPath(dir), 'utf8'); } catch { return ''; }
+  let file = cardPath(dir), fd;
+  const refused = (why) => ({ refused: `Refused: ${path.relative(dir, cardPath(dir)) || file} is not ${why}.` });
+  try {
+    if (!process.env.SESSION_DOCK_FILE) {
+      file = fs.realpathSync(file);
+      if (!file.startsWith(fs.realpathSync(dir).replace(/\/+$/, '') + '/')) return refused('a path inside the session folder');
+    }
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK); // a FIFO would wait for a writer
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return refused('a regular file');
+    return { text: fs.readFileSync(fd, 'utf8'), mtimeMs: stat.mtimeMs };
+  } catch { return {}; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
 const args = process.argv.slice(2);

@@ -29,15 +29,15 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#18 merged. In review: #19-#22 (PBq1224b-4, -5, -6, -8), #23 (PBq1224b-7), purple-orchestrator #896 (new row
+Audit lines: #12-#19 and #22 merged. In review: #20, #21 (PBq1224b-5, -6), #23 (PBq1224b-7), purple-orchestrator #896 (new row
 PBq1229-2, the plugin's own writes). Before a push check that the branch's PR is still open.
 Pushed, no PR yet: `claude/pbq1228-1` (`febb411`), `claude/pbq1228-2` (`e8fbc02`, PR base is `claude/pbq1228-1`).
-Gates in heavy-run: `pb-q1229-gate19` (#19-#23 on the present `main`; replaces the red `-gate15`, which had one wrong test of PBq1228-2), `-gate13v` and `-gate13u` (PBq1228-1, the last 36 mutants), `-mut8a` and `-mut8b` (`mutate.mjs` on
-`hooks/lib/util.js`), `-gate20a` and `-gate20b` (PBq1229-1). Green: `-gate13w` (PBq1228-1, 37 mutants), `-gate18` (PBq1228-2). On green open the PRs and
+Gates in heavy-run: `pb-q1229-gate13u` and `-mut8c` (PBq1228-1, the last mutants), `-gate20a` and `-gate20b` (PBq1229-1). Green: `-gate13w`, `-gate13v`,
+`-mut8a`, `-mut8b` (PBq1228-1), `-gate18` (PBq1228-2), `-gate19` (#19-#23 on `main` `9d79b89`). On green open the PRs and
 request the review (PBq1228: tier sec). PBq1229-1 (medium, a failed note write loses old notes): `claude/pbq1229-1` (`ade3652`, `main` with #17 merged in); PR when
 `-gate20a` and `-gate20b` are green, text in the scratchpad. Built, gate `pb-q1229-gate21`, no PR yet: `claude/pbq2-5` (`c3cf2a8`) and `claude/pbq1224b-9`
 (`bd720aa`). The register knows the three lines as taken by these branches. Then PBq1228-3 (after PBq1228-1). Worktrees:
-`~/Workspaces/.worktrees/{pbq2-3,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
+`~/Workspaces/.worktrees/{pbq2-5,pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and
 called a failed status "Not a git repository". The third version (`febb411`) has had no second reading. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.

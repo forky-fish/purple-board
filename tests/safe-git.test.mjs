@@ -523,7 +523,7 @@ test('the core hands the Git tab its environment: a status asked through ctx car
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
     GIT_CONFIG_COUNT: '5', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1',
   }
-  const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--short'))
+  const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--porcelain'))
   assert.ok(tab.length && core.length, JSON.stringify(asked.map(([args]) => args)))
   for (const [args, o] of [...tab, ...core]) assert.deepEqual([o.cwd, o.env], ['/r', entries], args.join(' '))
 })

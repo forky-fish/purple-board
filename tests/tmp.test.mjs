@@ -10,8 +10,9 @@ import { ROOT, tmp } from './helpers.mjs'
 const HELPERS = pathToFileURL(path.join(ROOT, 'tests', 'helpers.mjs')).href
 const START = `const { tmp } = await import(${JSON.stringify(HELPERS)}); const fs = await import('node:fs'); const dir = tmp('sdock-x-'); fs.writeFileSync(dir + '/file', '1'); console.log(dir);`
 const args = (code) => ['--input-type=module', '-e', START + code]
+const SPACE = (() => { try { return fs.readlinkSync('/proc/self/ns/pid').match(/\d+/)[0] } catch { return '0' } })()
 const left = (base) => fs.readdirSync(base).sort()
-const old = (file) => { const t = new Date(Date.now() - 61 * 60000); fs.utimesSync(file, t, t) }
+const old = (file, minutes = 61) => { const t = new Date(Date.now() - minutes * 60000); fs.utimesSync(file, t, t) }
 // a process that made a folder and waits; ends it with the signal
 const ended = async (base, signal) => {
   const child = spawn(process.execPath, args('setInterval(() => {}, 1000)'), { env: { ...process.env, TMPDIR: base }, stdio: ['ignore', 'pipe', 'inherit'] })
@@ -37,11 +38,22 @@ test('a process that is ended by a signal leaves no folder', async () => {
 test('what a killed process left goes at a later start: only of a process that is gone, and after an hour', async () => {
   const base = tmp(), start = () => assert.equal(spawnSync(process.execPath, args(''), { env: { ...process.env, TMPDIR: base } }).status, 0)
   await ended(base, 'SIGKILL')
-  const [killed] = left(base); assert.match(killed, /^sdock-run-\d+-/)
-  const others = [`sdock-run-${process.pid}-lives`, 'sdock-home-other', 'sdock-run-x-other', 'other']
-  for (const name of others) { fs.mkdirSync(path.join(base, name)); old(path.join(base, name)) }
+  const [killed] = left(base); assert.match(killed, new RegExp(`^sdock-run-\\d+-${SPACE}-`))
+  const others = [`sdock-run-${process.pid}-${SPACE}-lives`, 'sdock-home-other', 'sdock-run-x-other', 'sdock-run-7-other', 'other']
+  for (const name of others) { fs.mkdirSync(path.join(base, name)); old(path.join(base, name), 400) }
   start(); assert.deepEqual(left(base), [killed, ...others].sort()) // it is young
   old(path.join(base, killed)); start(); assert.deepEqual(left(base), [...others].sort())
+})
+
+test('a folder of another pid namespace goes by its age alone: an id from there says nothing here', async () => {
+  const base = tmp(), start = () => assert.equal(spawnSync(process.execPath, args(''), { env: { ...process.env, TMPDIR: base } }).status, 0)
+  await ended(base, 'SIGKILL')
+  const free = left(base)[0].split('-')[2]; fs.rmSync(path.join(base, left(base)[0]), { recursive: true })
+  const names = [free, process.pid].map((pid) => `sdock-run-${pid}-1${SPACE}-other`)
+  for (const name of names) { fs.mkdirSync(path.join(base, name)); old(path.join(base, name), 359) }
+  start(); assert.deepEqual(left(base), [...names].sort()) // its process may live
+  for (const name of names) old(path.join(base, name), 361)
+  start(); assert.deepEqual(left(base), [])
 })
 
 test('every test gets its folders from tmp()', () => {

@@ -192,7 +192,7 @@ async function loadView($) {
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
-  const { out, off } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--short'])
+  const { out, off } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--porcelain']) // not --short: status.branch=true adds a line to that
   const status = (out || '').trim()
   const log = await git($, root, ['log', '--oneline', '-8'])
   const upstream = await git($, root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])

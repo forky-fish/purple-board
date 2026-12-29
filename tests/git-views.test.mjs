@@ -76,7 +76,7 @@ test('status view: parse of the porcelain header, counts, file colours, clean tr
 })
 
 test('status view: header variants and sync texts', async () => {
-  const load = async (header, stash = null, extra = []) => {
+  const load = async (header, stash = '', extra = []) => {
     const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'status' ? [header, ...extra].join('\n') : a[0] === 'stash' ? stash : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
     await git.load(ctx)
     return ctx
@@ -97,13 +97,13 @@ test('status view: header variants and sync texts', async () => {
   assert.equal(c.live('git').data.status.branch, 'trunk')
   c = await load('## HEAD (no branch)')
   assert.equal(c.live('git').data.status.branch, 'HEAD (no branch)')
-  c = await load('## main', null, ['A  one.js'])
+  c = await load('## main', '', ['A  one.js'])
   assert.equal(find(c, 'counts').children[0], '1 changed file · 0 stash entries')
   const many = Array.from({ length: 45 }, (_, i) => ` M f${i}.js`)
-  c = await load('## main', null, many)
+  c = await load('## main', '', many)
   assert.equal(git.render(c, el).filter((n) => n.key?.startsWith('f-')).length, 40)
   assert.deepEqual([find(c, 'more').children[0], find(c, 'more').dimColor], ['… 5 more', true])
-  const exact = await load('## main', null, many.slice(0, 40))
+  const exact = await load('## main', '', many.slice(0, 40))
   assert.equal(find(exact, 'more'), undefined)
   // no status: in a repository it was not read; without one git finds no folder of its own either
   for (const [inside, key, words, dim] of [['.git', 'unread', /^status not read: /, undefined], [null, 'none', /^Not a git repository\.$/, true]]) {
@@ -218,7 +218,7 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
   assert.equal(c.live('git').data.branches.base, 'work')
   c = await load(' \x1fa\x1f1\x1f\x1f\x1f\n \x1fb\x1f2\x1f\x1f\x1f', null, '')
   assert.equal(c.live('git').data.branches.base, undefined)
-  assert.equal(find(c, 'base').children[0], 'merged into ? · 2 local branches')
+  assert.equal(find(c, 'base').children[0], 'no default branch found · 2 local branches')
   assert.ok(!c.calls.some((x) => x.argv[7] === 'branch'))
   c = await load('*\x1fmain\x1f1\x1f\x1f\x1f', 'origin/main', 'main')
   assert.equal(c.live('git').data.branches.rows[0].track, '')
@@ -228,7 +228,7 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
   const many = Array.from({ length: 45 }, (_, i) => ` \x1fb${i}\x1f${i}\x1f\x1f\x1f`).join('\n')
   c = await load(many, null, '')
   assert.equal(git.render(c, el).filter((n) => n.key?.startsWith('b-')).length, 40)
-  assert.equal(find(c, 'base').children[0], 'merged into ? · 45 local branches')
+  assert.equal(find(c, 'base').children[0], 'no default branch found · 45 local branches')
   const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/x\n' } })
   ctx.data('git', () => ({})).view = 'branches'
   await git.load(ctx)
@@ -253,4 +253,32 @@ test('branches view: a branch name may contain the characters a separator could 
   assert.ok(rows.every((r) => Math.abs(Date.now() - r.at) < 600000 && r.upstream === '' && r.track === ''), JSON.stringify(rows))
   assert.equal(find(ctx, 'b-' + rows.findIndex((r) => r.name === 'a|b')).children[2].children[0].trim(), 'just now')
   fs.rmSync(repo, { recursive: true, force: true })
+})
+
+// PBq1228-3: a value git did not give is not shown as a real one.
+const shownIn = (ctx) => all(ctx).flatMap((n) => n.children ?? []).filter((c) => typeof c === 'string').join('\n')
+const views = (view, answers) => {
+  const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : answers[a[0]] ?? null), files: { '/r/.git/HEAD': 'ref: refs/heads/main\n' } })
+  ctx.data('git', () => ({ repo: '' })).view = view
+  return git.load(ctx).then(() => ctx)
+}
+
+test('status view: a stash list that was not read shows no count', async () => {
+  const failed = await views('status', { status: '## main\n M a.js' })
+  assert.equal(find(failed, 'counts').children[0], '1 changed file · stashes not read')
+  assert.doesNotMatch(shownIn(failed), /stash entr/)
+  assert.equal(find(await views('status', { status: '## main\n M a.js', stash: '' }), 'counts').children[0], '1 changed file · 0 stash entries')
+})
+
+test('branches view: without an answer to "merged?" no branch is called merged or unmerged', async () => {
+  const refs = (...names) => names.map((n) => ` \x1f${n}\x1f1\x1f\x1f\x1f`).join('\n')
+  const last = (ctx) => git.render(ctx, el).filter((n) => n.key?.startsWith('b-')).map((r) => r.children[4].children[0])
+  const failed = await views('branches', { 'for-each-ref': refs('main', 'work') })
+  assert.ok(failed.calls.some((c) => c.argv[7] === 'branch'))
+  assert.deepEqual([find(failed, 'base').children[0], last(failed)], ['merged into main: not read · 2 local branches', ['default', '']])
+  const baseless = await views('branches', { 'for-each-ref': refs('a', 'b'), branch: 'a' }) // no default branch: not asked at all
+  assert.ok(!baseless.calls.some((c) => c.argv[7] === 'branch'))
+  assert.deepEqual([find(baseless, 'base').children[0], last(baseless)], ['no default branch found · 2 local branches', ['', '']])
+  const read = await views('branches', { 'for-each-ref': refs('main', 'work'), branch: '' }) // an empty answer is one: nothing is merged
+  assert.deepEqual([find(read, 'base').children[0], last(read)], ['merged into main · 2 local branches', ['default', 'unmerged']])
 })

@@ -95,7 +95,7 @@ async function loadStatus(ctx, cwd) {
     behind: Number(track.match(/behind (\d+)/)?.[1] || 0),
     gone: /gone/.test(track),
     files: lines.filter(Boolean),
-    stash: stash ? stash.split('\n').length : 0,
+    stash: stash === null ? null : stash.split('\n').filter(Boolean).length, // null: not read
     off,
   }
 }
@@ -118,7 +118,7 @@ function renderStatus(ctx, el, s) {
       el.Text({ dimColor: true, children: [s.upstream ? '→ ' + s.upstream : ''] }),
       el.Text({ color: s.ahead || s.behind ? 'yellow' : 'green', children: [sync] }),
     ] }),
-    el.Text({ key: 'counts', dimColor: true, children: [plural(s.files.length, 'changed file') + ' · ' + s.stash + (s.stash === 1 ? ' stash entry' : ' stash entries')] }),
+    el.Text({ key: 'counts', dimColor: true, children: [plural(s.files.length, 'changed file') + ' · ' + (s.stash === null ? 'stashes not read' : s.stash + (s.stash === 1 ? ' stash entry' : ' stash entries'))] }),
     ...(s.off.length ? [el.Text({ key: 'filters', color: 'yellow', children: [filterNote(s.off)] })] : []),
     spacer(el, 'gap1'),
     ...(files.length ? files : [el.Text({ key: 'clean', color: 'green', children: ['working tree clean'] })]),
@@ -191,7 +191,7 @@ async function loadBranches(ctx, cwd) {
   let base = (await git(ctx, cwd, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']))?.replace(/^origin\//, '')
   if (!base || !names.includes(base)) base = ['main', 'master', 'trunk', 'develop'].find((n) => names.includes(n)) || rows.find((r) => r.current)?.name
   const merged = base ? await git(ctx, cwd, ['branch', '--merged', base, '--format=%(refname:short)']) : null
-  return { rows, base, merged: new Set((merged || '').split('\n').filter(Boolean)) }
+  return { rows, base, merged: merged === null ? null : new Set(merged.split('\n').filter(Boolean)) } // null: not asked or not read
 }
 
 function renderBranches(ctx, el, b) {
@@ -199,17 +199,18 @@ function renderBranches(ctx, el, b) {
   const w = Math.min(32, Math.max(8, ...b.rows.map((r) => r.name.length)))
   const rows = b.rows.slice(0, MAX_BRANCHES).map((r, i) => {
     const isBase = r.name === b.base
-    const merged = b.merged.has(r.name)
+    const merged = b.merged?.has(r.name)
     return el.Box({ key: 'b-' + i, flexDirection: 'row', columnGap: 1, children: [
       el.Text({ color: 'cyan', children: [r.current ? '*' : ' '] }),
       el.Text({ bold: r.current, children: [r.name.slice(0, w).padEnd(w)] }),
       el.Text({ dimColor: true, children: [ago(Date.now() - r.at).padEnd(10)] }),
       el.Text({ color: r.track ? 'yellow' : undefined, dimColor: !r.track, children: [(r.track || (r.upstream ? 'in sync' : 'local only')).padEnd(18)] }),
-      el.Text({ color: isBase ? 'cyan' : merged ? 'green' : 'yellow', children: [isBase ? 'default' : merged ? 'merged' : 'unmerged'] }),
+      el.Text({ color: isBase ? 'cyan' : merged ? 'green' : 'yellow', children: [isBase ? 'default' : !b.merged ? '' : merged ? 'merged' : 'unmerged'] }),
     ] })
   })
+  const base = !b.base ? 'no default branch found' : 'merged into ' + b.base + (b.merged ? '' : ': not read')
   return [
-    el.Text({ key: 'base', dimColor: true, children: ['merged into ' + (b.base || '?') + ' · ' + b.rows.length + (b.rows.length === 1 ? ' local branch' : ' local branches')] }),
+    el.Text({ key: 'base', dimColor: true, children: [base + ' · ' + b.rows.length + (b.rows.length === 1 ? ' local branch' : ' local branches')] }),
     spacer(el, 'gap1'),
     ...rows,
   ]

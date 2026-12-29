@@ -393,7 +393,7 @@ test('the core hands the Git tab its environment: a status asked through ctx car
   await timers[0]($) // the timer reloads the active tab of an open pane
   const entries = {
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
-    GIT_CONFIG_COUNT: '5',
+    GIT_CONFIG_COUNT: '5', GIT_NO_LAZY_FETCH: '1',
   }
   const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--short'))
   assert.ok(tab.length && core.length, JSON.stringify(asked.map(([args]) => args)))
@@ -406,6 +406,7 @@ test('one rule: hooks/lib/util.js and bin/session-dock list, switch off and name
   const part = (re) => { const m = source.match(re); assert.ok(m, 'not in bin/session-dock: ' + re); return m[0] }
   const copy = new Function(`${part(/^const FILTER_QUERY = .*$/m)}\n${part(/^function filtersOff\([\s\S]*?^}$/m)}\n${part(/^function filterNote\([\s\S]*?^}$/m)}\nreturn { FILTER_QUERY, filtersOff, filterNote }`)()
   assert.deepEqual(copy.FILTER_QUERY, util.FILTER_QUERY)
+  assert.match(source, /^const SAFE_ENV = \{ GIT_NO_LAZY_FETCH: '1' \};$/m); assert.deepEqual(util.SAFE_ENV, { GIT_NO_LAZY_FETCH: '1' })
   const out = ['global', 'filter.lfs.clean', 'local', 'filter.x.clean', 'worktree', 'filter.a=b.c.process', 'local', 'filter.x.process', 'system', 'filter.s.clean', 'command', 'filter.c.clean', ''].join('\0')
   const off = {
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',

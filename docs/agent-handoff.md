@@ -31,15 +31,16 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#41 merged (`main` `0c645d0`; #38 was checked in Firefox by brain:2). In review: #42 (PBq1229b-6, condition C1 of fable-audit worked in, head `4f3a25c`, `gate6r` green, result sent), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
+Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`, one mutant showed needless code, taken out in `4480946`: `gate13d`, `gate13e`, then the PR (low).
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n` runs it, with brain:7's random runs. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.
 A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE` in the log); then a register line for it.
-`suite4` runs #43, #44, #45 on `main` as it is at its start (with #41).
+`suite4` runs #43, #44, #45 on `main` as it is at its start (with #42); send the result to brain:1.
 Register lines to write (one PR in purple-orchestrator, with the unstable test when it has a name), from the review of #41: N1 the rule test does not notice `mkdirSync` right below `tmpdir()`; N2 `remove` stops at the first error (a read-only folder with content) and leaves the rest; N4 SIGKILL on `mutate.mjs` leaves `sd-mutate-*`.
-Next: -8 after -6; -9 after -8; -12 after -1.
+- PBq1229b-8 (the card stays inside the project, `claude/pbq1229b-8`, red `91399b2`): `gate8a`, `gate8b`, then the PR (low). On macOS `realpath` has no `-e`: there the tab asks `$.fs.stat`; not tried on a Mac.
+Next: -9 after -8; -12 after -1.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

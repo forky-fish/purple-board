@@ -392,7 +392,7 @@ test('timer: a command file triggers a reset and is cleared; an open pane is ref
   await tick(); assert.equal(w(), 0) // closed, no command: nothing
   t.api.state.open = true
   await tick(); assert.equal(w(), 1) // open: refresh saves
-  t.api.fs.set(cmdFile, JSON.stringify({ reset: true }))
+  t.api.fs.set(cmdFile, JSON.stringify({ reset: Date.now() }))
   const before = stateOf(t.api).state.since
   await new Promise((r) => setTimeout(r, 5))
   await tick()
@@ -402,6 +402,10 @@ test('timer: a command file triggers a reset and is cleared; an open pane is ref
   const since = stateOf(t.api).state.since
   await tick()
   assert.equal(t.api.fs.get(cmdFile), '{}'); assert.equal(stateOf(t.api).state.since, since)
+  for (const reset of [Date.now() - 60000, true]) { // from before this start: whoever asked meant what was shown then
+    t.api.fs.set(cmdFile, JSON.stringify({ reset })); await tick()
+    assert.equal(t.api.fs.get(cmdFile), '{}'); assert.equal(stateOf(t.api).state.since, since)
+  }
   t.api.$.ui.panes = async () => { throw new Error('gone') }
   await tick() // a failing tick is swallowed
 })
@@ -766,11 +770,21 @@ test('the open pane after a change of the id: same tab, new data without a key',
 test('the timer reads the command file of the present session', async () => {
   const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
   const file = (id) => `/h/.claude/session-dock/cmd/${id}.json`
-  t.api.state.sessionId = 'two'; t.api.fs.set(file('sid'), '{"reset":1}'); t.api.fs.set(file('two'), '{"reset":1}')
+  t.api.state.sessionId = 'two'; await t.fire('turn.start'); const asked = JSON.stringify({ reset: Date.now() }); t.api.fs.set(file('sid'), asked); t.api.fs.set(file('two'), asked)
   const old = recordOf(t.api, 'sid').state
   await t.api.log.timers[0].fn()
-  assert.deepEqual([t.api.fs.get(file('sid')), t.api.fs.get(file('two'))], ['{"reset":1}', '{}'])
+  assert.deepEqual([t.api.fs.get(file('sid')), t.api.fs.get(file('two'))], [asked, '{}'])
   assert.deepEqual(recordOf(t.api, 'sid').state, old); assert.equal(recordOf(t.api, 'two').state.head, 'abc1234')
+})
+
+test('a reset asked for before the session was opened again does nothing, one from after it does', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const file = '/h/.claude/session-dock/cmd/sid.json', tick = t.api.log.timers[0].fn, since = () => recordOf(t.api, 'sid').state.since
+  t.api.state.sessionId = 'two'; await turn(t, 'two')
+  t.api.fs.set(file, JSON.stringify({ reset: Date.now() })) // asked while another session was open in this process
+  await new Promise((r) => setTimeout(r, 5)); t.api.state.sessionId = 'sid'; const before = since()
+  await tick(); assert.equal(t.api.fs.get(file), '{}'); await turn(t, 'three'); assert.equal(since(), before)
+  t.api.fs.set(file, JSON.stringify({ reset: Date.now() })); await tick(); assert.ok(since() > before)
 })
 
 test('a moved root: folder, tabs and live data are read again, the digest and the head stay', async () => {

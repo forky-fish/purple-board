@@ -119,6 +119,7 @@ async function open($, sessionId, root, last) {
     view: emptyView(),
     busy: false,
     lastSaved: 0,
+    openedAt: Date.now(),
     // Persistent per-session data of a module (saved with the session). The id is always an own key of
     // state.modules: an inherited member is not data, and `modules[id] = …` with the id "__proto__" would
     // replace the prototype instead of adding a key.
@@ -165,7 +166,7 @@ async function start($) {
       if (await $.fs.exists(cmdFile)) {
         const cmd = await readJson($, cmdFile)
         await $.fs.write(cmdFile, '{}')
-        if (cmd?.reset) await reset($, c)
+        if (cmd?.reset >= c.openedAt) await reset($, c) // an older one meant what was shown before this session was opened
       }
       if (await isOpen($)) await refresh($, c)
     } catch { /* next tick */ }

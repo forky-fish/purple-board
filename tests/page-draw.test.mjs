@@ -143,5 +143,13 @@ test('a reset that did not reach the dock says so', async () => {
   p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 204 })
   assert.deepEqual(p.alerts, []); await p.later(); await p.answer('/state', state())
   p.nodes.reset.onclick(); await settle(); await p.fail('/reset', 'POST'); assert.deepEqual(p.alerts, ['Not reset: the dock does not answer'])
-  p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 404 }); assert.deepEqual(p.alerts.slice(1), ['Not reset: no session found for this directory'])
+  p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 404 }); assert.deepEqual(p.alerts.slice(1), ['Not reset: the dock has no record of this session'])
+})
+
+test('reset names the session that is shown, also when a poll changed only that', async () => {
+  const p = open(), of = (id) => { const s = state(); s.view.session.id = id; return s }
+  await p.answer('/state', of('one')); const drawn = p.text()
+  const asked = async () => { p.nodes.reset.onclick(); await settle(); const { body } = p.requests.find((r) => r.url === '/reset'); await p.answer('/reset', null, { method: 'POST', status: 204 }); return JSON.parse(body) }
+  assert.deepEqual(await asked(), { session: 'one' }); await p.later(); await p.answer('/state', of('two')); assert.equal(p.text(), drawn)
+  assert.deepEqual(await asked(), { session: 'two' })
 })

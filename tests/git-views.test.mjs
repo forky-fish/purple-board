@@ -20,7 +20,7 @@ function make({ answer = () => null, files = {}, find = '', root = '/r', run } =
       calls.push({ argv, timeout, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
       assert.deepEqual(argv.slice(0, 7), SAFE)
-      if (argv.includes('--show-scope')) return { exitCode: 1, stdout: '' } // no filter in any config
+      if (argv.includes('--show-scope')) return { exitCode: 0, stdout: 'command\0log.showsignature\0' } // no filter in any config
       const out = answer(argv.slice(7), cwd, argv)
       return out === null ? { exitCode: 128, stdout: 'x', stderr: '' } : { exitCode: 0, stdout: out + '\n\n' }
     }),

@@ -264,17 +264,17 @@ function filterRepo(arm) {
 }
 
 const OWN_FILTERS = {
-  'attribute in .gitattributes': ['x', (f) => { f.attribute(f.repo, '* filter=x', true); f.g('config', 'filter.x.clean', f.script) }],
-  'attribute in .git/info/attributes': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script) }],
-  'filter.x.process': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.process', f.script) }],
-  'a required filter': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script); f.g('config', 'filter.x.required', 'true') }],
-  'a name with = and a dot': ['a=b.c', (f) => { f.attribute(f.repo, '* filter=a=b.c'); f.g('config', 'filter.a=b.c.clean', f.script) }],
-  'config.worktree': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'extensions.worktreeConfig', 'true'); f.g('config', '--worktree', 'filter.x.clean', f.script) }],
-  'an included file': ['x', (f) => {
+  'attribute in .gitattributes': ['"x"', (f) => { f.attribute(f.repo, '* filter=x', true); f.g('config', 'filter.x.clean', f.script) }],
+  'attribute in .git/info/attributes': ['"x"', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script) }],
+  'filter.x.process': ['"x"', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.process', f.script) }],
+  'a required filter': ['"x"', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script); f.g('config', 'filter.x.required', 'true') }],
+  'a name with = and a dot': ['"a=b.c"', (f) => { f.attribute(f.repo, '* filter=a=b.c'); f.g('config', 'filter.a=b.c.clean', f.script) }],
+  'config.worktree': ['"x"', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'extensions.worktreeConfig', 'true'); f.g('config', '--worktree', 'filter.x.clean', f.script) }],
+  'an included file': ['"x"', (f) => {
     f.attribute(f.repo, '* filter=x'); f.g('config', 'include.path', path.join(f.base, 'more'))
     fs.writeFileSync(path.join(f.base, 'more'), `[filter "x"]\n\tclean = ${f.script}\n`)
   }],
-  'the second of two filters': ['one, two', (f) => { f.attribute(f.repo, '* filter=two'); f.g('config', 'filter.one.clean', 'false'); f.g('config', 'filter.two.clean', f.script) }],
+  'the second of two filters': ['"one", "two"', (f) => { f.attribute(f.repo, '* filter=two'); f.g('config', 'filter.one.clean', 'false'); f.g('config', 'filter.two.clean', f.script) }],
 }
 
 for (const [who, call] of Object.entries(CALLERS)) {
@@ -349,23 +349,118 @@ for (const [who, call] of Object.entries(CALLERS)) {
   })
 }
 
-test('gitStatus: a query or a status that fails, throws or is cut off never ends in an unchecked status', async () => {
-  const { gitStatus, FILTER_QUERY } = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
-  const ask = async (query, status = { exitCode: 0, stdout: '## main\n' }) => {
-    const asked = []
-    const answer = (x) => { if (x instanceof Error) throw x; return x }
-    const r = await gitStatus(async (args, e) => { asked.push([args, e]); return answer(args[0] === 'config' ? query : status) }, undefined, ['-b'])
-    assert.deepEqual(asked[0][0], FILTER_QUERY)
-    return { ...r, asked: asked.length, args: asked[1]?.[0], env: asked[1]?.[1] }
+const raw = (f, file, ...parts) => fs.appendFileSync(path.join(f.repo, '.git', file), Buffer.concat(parts.map((x) => Buffer.from(x))))
+for (const [who, call] of Object.entries(CALLERS)) {
+  const notRead = (f, r, why) => {
+    assert.deepEqual([f.ran(), r.dirty], [false, null], why + ': ' + r.text)
+    assert.match(r.text, /status not read/); assert.doesNotMatch(r.text, /clean|filters off/)
+    if (r.shown) assert.match(r.shown, /⎇ main · status not read/)
   }
-  const listed = { exitCode: 0, stdout: 'local\0filter.x.clean\0' }
-  const unread = { out: null, off: [], unread: true, asked: 1, args: undefined, env: undefined }
-  for (const query of [new Error('timeout'), { exitCode: 129, stdout: '' }, { exitCode: 128, stdout: '' }, { ...listed, isStdoutTruncated: true }]) assert.deepEqual(await ask(query), unread, JSON.stringify(query))
+
+  test(`${who}: a filter name that is no valid text stops the status, whatever the locale`, async () => {
+    for (const locale of ['C', 'C.UTF-8']) {
+      const f = filterRepo((f) => {
+        f.g('config', 'filter.ok.clean', 'false')
+        fs.mkdirSync(path.join(f.repo, '.git', 'info'), { recursive: true })
+        raw(f, 'info/attributes', '* filter=', [0xff], '\n'); raw(f, 'config', '[filter "', [0xff], `"]\n\tclean = ${f.script}\n`)
+      })
+      f.env.LC_ALL = locale; f.stale()
+      notRead(f, await call(f.repo, f.env), locale)
+      f.cleanup()
+    }
+  })
+
+  test(`${who}: a program the repository gives to the person's own git-lfs stops the status`, async () => {
+    const f = filterRepo((f) => { // the global filter stands for git-lfs, which runs lfs.extension.<name>.clean itself
+      f.env.GIT_CONFIG_GLOBAL = path.join(f.base, 'global')
+      fs.writeFileSync(f.env.GIT_CONFIG_GLOBAL, `[filter "lfs"]\n\tclean = ${f.script}\n`)
+      f.attribute(f.repo, '* filter=lfs'); f.g('config', 'lfs.extension.evil.clean', f.script)
+    })
+    f.stale()
+    notRead(f, await call(f.repo, f.env), 'lfs extension')
+    f.cleanup()
+  })
+
+  test(`${who}: the status leaves the index as it is, so a change stays visible to the person`, async () => {
+    const f = filterRepo((f) => { // a.txt is committed as it is; the filter would change it, so it counts as modified
+      fs.writeFileSync(f.script, `#!/bin/sh\necho ran >> '${path.join(f.base, 'RAN')}'\ntr a-z A-Z\n`)
+      f.attribute(f.repo, 'a.txt filter=crypt'); f.g('config', 'filter.crypt.clean', f.script)
+    })
+    f.stale()
+    const index = () => fs.readFileSync(path.join(f.repo, '.git', 'index')).toString('hex'), before = index()
+    await call(f.repo, f.env)
+    assert.equal(index(), before)
+    assert.match(f.g('status', '--short'), /^M a\.txt$/m)
+    f.cleanup()
+  })
+
+  test(`${who}: a git that drops the entries, or is killed while it lists, ends in no status`, async () => {
+    for (const [why, line] of [
+      ['before 2.31', 'unset GIT_CONFIG_COUNT'],
+      ['killed', 'for a in "$@"; do [ "$a" = --show-scope ] && kill -9 $$; done'],
+    ]) {
+      const f = filterRepo(OWN_FILTERS['attribute in .git/info/attributes'][1])
+      const bin = path.join(f.base, 'bin'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
+      fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n${line}\nexec '${real}' "$@"\n`, { mode: 0o755 })
+      f.env.PATH = bin + ':' + process.env.PATH
+      f.stale()
+      notRead(f, await call(f.repo, f.env), why)
+      f.cleanup()
+    }
+  })
+
+  test(`${who}: a status that fails is not shown as clean`, async () => {
+    const f = filterRepo((f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script) })
+    const bin = path.join(f.base, 'bin'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = status ] && exit 128; done\nexec '${real}' "$@"\n`, { mode: 0o755 })
+    f.env.PATH = bin + ':' + process.env.PATH
+    const r = await call(f.repo, f.env)
+    assert.equal(r.dirty, null); assert.match(r.text, /status not read/); assert.doesNotMatch(r.text, /clean/)
+    f.cleanup()
+  })
+}
+
+test('gitStatus: no answer that fails, throws, is cut off or incomplete ends in an unchecked status', async () => {
+  const { gitStatus, CONFIG_LIST } = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
+  const END = 'command\0log.showsignature\0', NAME = 'local\0filter.x.clean\0'
+  const OFF = 'command\0filter.x.clean\0command\0filter.x.process\0command\0filter.x.required\0'
+  const ok = (stdout) => ({ exitCode: 0, stdout })
+  const ask = async (lists, status = ok('## main\n')) => {
+    const asked = [], left = [...lists]
+    const r = await gitStatus(async (args, e) => {
+      asked.push([args, e])
+      const x = args[0] === 'config' ? left.shift() : status
+      if (x instanceof Error) throw x
+      return x
+    }, undefined, ['-b'])
+    assert.ok(asked.every(([args]) => args[0] === 'status' || args === CONFIG_LIST))
+    return { ...r, asked }
+  }
+  const unread = async (lists, why) => {
+    const r = await ask(lists)
+    assert.deepEqual([r.out, r.off, r.unread, r.asked.some(([args]) => args[0] === 'status')], [null, [], true, false], why)
+  }
+  await unread([new Error('timeout')], 'throws')
+  await unread([{ exitCode: 129, stdout: END }], 'unknown option')
+  await unread([{ exitCode: 1, stdout: '' }], 'ended by a signal, as the host reports it')
+  await unread([ok('')], 'empty'); await unread([ok(NAME)], 'without its last entry')
+  await unread([{ ...ok(NAME + END), isStdoutTruncated: true }], 'cut off')
+  await unread([ok('local\0filter.\ufffd.clean\0' + END)], 'a name that is no text')
+  for (const scope of ['local', 'worktree']) await unread([ok(scope + '\0lfs.extension.E.clean\0' + END)], 'a program git-lfs would run')
+  await unread([ok(NAME + END), ok(NAME + END)], 'entries not taken (git before 2.31)')
+  await unread([ok(NAME + END), new Error('x')], 'check throws')
+  for (const lost of ['clean', 'process', 'required']) await unread([ok(NAME + END), ok(NAME + OFF.replace(`command\0filter.x.${lost}\0`, '') + END)], lost + ' not taken')
   const args = ['status', '-b', '--ignore-submodules=dirty']
-  assert.deepEqual(await ask({ exitCode: 1, stdout: '' }), { out: '## main\n', off: [], unread: false, asked: 2, args, env: {} })
+  const plain = await ask([ok('global\0lfs.extension.g.clean\0local\0filter.clean\0' + END)])
+  assert.deepEqual([plain.out, plain.off, plain.unread, plain.asked.length, plain.asked[1]], ['## main\n', [], false, 2, [args, { GIT_OPTIONAL_LOCKS: '0' }]])
+  const good = await ask([ok(NAME + END), ok(NAME + OFF + END)])
+  assert.deepEqual([good.out, good.off, good.unread, good.asked.length], ['## main\n', ['x'], false, 3])
+  assert.deepEqual([good.asked[2][0], good.asked[2][1].GIT_CONFIG_COUNT, good.asked[2][1].GIT_OPTIONAL_LOCKS, good.asked[1][1]], [args, '3', '0', good.asked[2][1]])
   for (const status of [new Error('timeout'), { exitCode: 128, stdout: 'half' }]) {
-    const r = await ask(listed, status)
-    assert.deepEqual([r.out, r.off, r.unread, r.args, r.env.GIT_CONFIG_COUNT], [null, ['x'], false, args, '3'], String(status))
+    const failed = await ask([ok(END)], status)
+    assert.deepEqual([failed.out, failed.off, failed.unread], [null, [], false], 'as before: no repository')
+    const off = await ask([ok(NAME + END), ok(NAME + OFF + END)], status)
+    assert.deepEqual([off.out, off.off, off.unread], [null, ['x'], true])
   }
 })
 
@@ -376,7 +471,10 @@ test('the core hands the Git tab its environment: a status asked through ctx car
     env: { get: async (k) => ({ HOME: '/h', GIT_CONFIG_COUNT: '2' })[k] },
     session: { root: async () => '/r', id: async () => 'sid', model: async () => 'm', turns: async () => 1, messages: async () => [], usage: async () => ({ startedAt: 1, context: { percent: 1, tokens: 1, window: 2 }, rateLimits: [] }) },
     process: { run: async (argv, o) => {
-      if (argv.includes('--show-scope')) return { exitCode: 0, stdout: 'local\0filter.x.clean\0' }
+      if (argv.includes('--show-scope')) {
+        const given = Object.keys(o.env ?? {}).filter((k) => /^GIT_CONFIG_KEY_/.test(k)).map((k) => 'command\0' + o.env[k] + '\0').join('')
+        return { exitCode: 0, stdout: 'local\0filter.x.clean\0' + given + 'command\0log.showsignature\0' }
+      }
       if (argv.includes('status')) asked.push([argv.slice(1 + FLAGS.length), o])
       return { exitCode: 0, stdout: argv.includes('rev-parse') ? '/r' : argv.includes('status') ? '## main' : '' }
     } },
@@ -393,35 +491,46 @@ test('the core hands the Git tab its environment: a status asked through ctx car
   await timers[0]($) // the timer reloads the active tab of an open pane
   const entries = {
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
-    GIT_CONFIG_COUNT: '5', GIT_NO_LAZY_FETCH: '1',
+    GIT_CONFIG_COUNT: '5', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1',
   }
   const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--short'))
   assert.ok(tab.length && core.length, JSON.stringify(asked.map(([args]) => args)))
   for (const [args, o] of [...tab, ...core]) assert.deepEqual([o.cwd, o.env], ['/r', entries], args.join(' '))
 })
 
-test('one rule: hooks/lib/util.js and bin/session-dock list, switch off and name filters the same way', async () => {
+test('one rule: hooks/lib/util.js and bin/session-dock list, switch off, check and name filters the same way', async () => {
   const util = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
   const source = fs.readFileSync(BIN, 'utf8')
   const part = (re) => { const m = source.match(re); assert.ok(m, 'not in bin/session-dock: ' + re); return m[0] }
-  const copy = new Function(`${part(/^const FILTER_QUERY = .*$/m)}\n${part(/^function filtersOff\([\s\S]*?^}$/m)}\n${part(/^function filterNote\([\s\S]*?^}$/m)}\nreturn { FILTER_QUERY, filtersOff, filterNote }`)()
-  assert.deepEqual(copy.FILTER_QUERY, util.FILTER_QUERY)
+  const names = ['ownFilters', 'filtersOff', 'areOff', 'filterNote']
+  const copy = new Function([part(/^const CONFIG_LIST = .*$/m), ...names.map((n) => part(new RegExp(`^function ${n}\\([\\s\\S]*?^}$`, 'm'))), `return { CONFIG_LIST, ${names} }`].join('\n'))()
+  assert.deepEqual(copy.CONFIG_LIST, util.CONFIG_LIST)
+  const END = ['command', 'log.showsignature', '']
+  const list = (...pairs) => [...pairs.flat(), ...END].join('\0')
   assert.match(source, /^const SAFE_ENV = \{ GIT_NO_LAZY_FETCH: '1' \};$/m); assert.deepEqual(util.SAFE_ENV, { GIT_NO_LAZY_FETCH: '1' })
-  const out = ['global', 'filter.lfs.clean', 'local', 'filter.x.clean', 'worktree', 'filter.a=b.c.process', 'local', 'filter.x.process', 'system', 'filter.s.clean', 'command', 'filter.c.clean', ''].join('\0')
   const off = {
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
     GIT_CONFIG_KEY_5: 'filter.a=b.c.clean', GIT_CONFIG_VALUE_5: '', GIT_CONFIG_KEY_6: 'filter.a=b.c.process', GIT_CONFIG_VALUE_6: '', GIT_CONFIG_KEY_7: 'filter.a=b.c.required', GIT_CONFIG_VALUE_7: 'false',
-    GIT_CONFIG_COUNT: '8',
+    GIT_CONFIG_COUNT: '8', GIT_OPTIONAL_LOCKS: '0',
   }
   for (const m of [util, copy]) {
-    assert.deepEqual(m.filtersOff(out, '2'), { names: ['x', 'a=b.c'], env: off })
-    assert.equal(m.filtersOff(out, undefined).env.GIT_CONFIG_COUNT, '6')
-    for (const none of ['', 'global\0filter.lfs.clean\0']) assert.deepEqual(m.filtersOff(none, '2'), { names: [], env: {} })
-    assert.equal(m.filterNote([]), ''); assert.equal(m.filterNote(undefined), '')
-    assert.equal(m.filterNote(['a', 'b', 'c']), 'repository filters off: a, b, c')
-    assert.equal(m.filterNote(['a', 'b', 'c', 'd', 'e']), 'repository filters off: a, b, c and 2 more')
-    // a name is the repository's text: no control or direction characters, and not longer than the pane
-    assert.equal(m.filterNote(['e\x1b[2J\u202ef\n' + 'g'.repeat(60)]), 'repository filters off: e[2Jf' + 'g'.repeat(35))
+    const own = list(['global', 'filter.lfs.clean'], ['local', 'filter.x.clean'], ['worktree', 'filter.a=b.c.process'], ['local', 'filter.x.process'], ['local', 'filter.x.smudge'], ['local', 'filter.s.smudge'], ['system', 'filter.s.clean'], ['command', 'filter.c.clean'], ['local', 'core.bare'], ['local', 'filter.clean'], ['local', 'xfilter.n.clean'])
+    assert.deepEqual(m.ownFilters(own), ['x', 'a=b.c'])
+    assert.deepEqual(m.ownFilters(list(['local', 'filter..clean'], ['local', 'filter.é.clean'])), ['', 'é'])
+    assert.deepEqual(m.ownFilters(list()), [])
+    for (const bad of ['', 'local\0filter.x.clean\0', 'local\0log.showsignature\0', list(['local', 'filter.\ufffd.clean']), list(['worktree', 'filter.a\ufffdb.process']), list(['local', 'lfs.extension.e.clean']), list(['worktree', 'lfs.Extension.e.smudge'])]) assert.equal(m.ownFilters(bad), null, JSON.stringify(bad))
+    assert.deepEqual(m.ownFilters(list(['global', 'lfs.extension.e.clean'], ['global', 'filter.\ufffd.clean'], ['local', 'lfs.url'])), [])
+    assert.deepEqual(m.filtersOff(['x', 'a=b.c'], '2'), off)
+    assert.equal(m.filtersOff(['x'], undefined).GIT_CONFIG_COUNT, '3')
+    assert.deepEqual(m.filtersOff([], '2'), { GIT_OPTIONAL_LOCKS: '0' })
+    const given = ['clean', 'process', 'required'].map((k) => ['command', 'filter.x.' + k])
+    assert.equal(m.areOff(list(...given), ['x']), true); assert.equal(m.areOff(list(...given), ['x', 'y']), false)
+    for (const i of [0, 1, 2]) assert.equal(m.areOff(list(...given.map((g, k) => (k === i ? ['local', g[1]] : g))), ['x']), false)
+    assert.equal(m.filterNote([]), '')
+    assert.equal(m.filterNote(['a', 'b', 'c']), 'repository filters off: "a", "b", "c"')
+    assert.equal(m.filterNote(['a', 'b', '', 'd', 'e']), 'repository filters off: "a", "b", "" and 2 more')
+    // a name is the repository's text: nothing invisible, no direction marks, and not longer than the pane
+    assert.equal(m.filterNote(['e\x1b[2J\u202e\u061c\u200b\ufefff\n\u2028' + 'g'.repeat(60)]), 'repository filters off: "e[2Jf' + 'g'.repeat(35) + '"')
   }
 })
 

@@ -23,16 +23,35 @@ export const SAFE_ENV = { GIT_NO_LAZY_FETCH: '1' }
 // program) and those of the scopes local and worktree are switched off for the status call. They go through the
 // environment because `-c` splits a name at its first `=`. Filters of the global or system config (git-lfs) stay on.
 // bin/session-dock holds copies of these; tests/safe-git.test.mjs compares them.
-export const FILTER_QUERY = ['config', '--show-scope', '--includes', '-z', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$']
+export const CONFIG_LIST = ['config', '--list', '--show-scope', '--includes', '-z', '--name-only']
 
-// `listed`: output of FILTER_QUERY; `count`: GIT_CONFIG_COUNT of the environment, whose entries stay.
-export function filtersOff(listed, count) {
-  const parts = listed.split('\0')
+// Names of the filters in the repository's own config; null when the status must not run:
+// - the list is not whole. It ends with an entry of SAFE_GIT, so an answer without that is no answer;
+// - a name is no valid text (it arrives with U+FFFD), so it cannot be handed back to git;
+// - the repository adds a program to the person's own git-lfs (lfs.extension.<name>), which no filter entry stops.
+// Any other global filter that takes a program from the repository's config is not covered.
+export function ownFilters(list) {
+  const parts = list.split('\0')
   const names = new Set()
+  let whole = false
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    if (parts[i] === 'local' || parts[i] === 'worktree') names.add(parts[i + 1].slice('filter.'.length, parts[i + 1].lastIndexOf('.')))
+    const scope = parts[i], key = parts[i + 1]
+    if (scope === 'command' && key === 'log.showsignature') whole = true
+    if (scope !== 'local' && scope !== 'worktree') continue
+    if (key.toLowerCase().startsWith('lfs.extension.')) return null
+    const m = key.match(/^filter\.([^]*)\.(?:clean|process)$/)
+    if (!m) continue
+    if (m[1].includes('\ufffd')) return null
+    names.add(m[1])
   }
-  const env = {}
+  return whole ? [...names] : null
+}
+
+// Environment of a status call without these filters. `count`: GIT_CONFIG_COUNT so far, whose entries stay.
+// The status must not write the index (GIT_OPTIONAL_LOCKS): with a filter off it would record files as unchanged
+// that are changed for the person's own git.
+export function filtersOff(names, count) {
+  const env = { GIT_OPTIONAL_LOCKS: '0' }
   let n = Number(count) || 0
   for (const name of names) {
     for (const [key, value] of [['clean', ''], ['process', ''], ['required', 'false']]) {
@@ -40,31 +59,40 @@ export function filtersOff(listed, count) {
       env['GIT_CONFIG_VALUE_' + n++] = value
     }
   }
-  if (names.size) env.GIT_CONFIG_COUNT = String(n)
-  return { names: [...names], env }
+  if (names.length) env.GIT_CONFIG_COUNT = String(n)
+  return env
 }
 
-// What a view says about the filters that are off; the names are the repository's text.
+// `list` was read with that environment: did git take every entry? One that does not know GIT_CONFIG_COUNT ignores it.
+export function areOff(list, names) {
+  const parts = list.split('\0')
+  const given = new Set(parts.filter((_, i) => i % 2 && parts[i - 1] === 'command'))
+  return names.every((name) => ['clean', 'process', 'required'].every((key) => given.has(`filter.${name}.${key}`)))
+}
+
+// What a view says about them. The names are the repository's text: no control, direction or invisible characters.
 export function filterNote(names) {
-  if (!names || !names.length) return ''
-  const shown = names.slice(0, 3).map((n) => String(n).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40))
+  if (!names.length) return ''
+  const shown = names.slice(0, 3).map((n) => '"' + n.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 40) + '"')
   return 'repository filters off: ' + shown.join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
 }
 
 // The only way the plugin asks for `git status`. `run(args, env)` starts git; `count` as in filtersOff.
-// -> { out: stdout or null, off: names of the filters switched off, unread: true when the names could not be read }
-// In that last case no status runs. A submodule brings a config of its own: its files are not compared.
+// -> { out: stdout or null, off: names of the filters switched off, unread: true when the status could not be asked safely }
+// A submodule brings a config of its own: its files are not compared.
 export async function gitStatus(run, count, args) {
-  let listed
-  try { listed = await run(FILTER_QUERY) } catch { /* git did not start or took too long */ }
-  if (!listed || listed.isStdoutTruncated || (listed.exitCode !== 0 && listed.exitCode !== 1)) return { out: null, off: [], unread: true } // 1: no such name
-  const { names, env } = filtersOff(listed.exitCode === 0 ? listed.stdout : '', count)
-  try {
-    const r = await run(['status', ...args, '--ignore-submodules=dirty'], env)
-    return { out: r.exitCode === 0 ? r.stdout : null, off: names, unread: false }
-  } catch {
-    return { out: null, off: names, unread: false }
+  const ask = async (what, env) => {
+    try {
+      const r = await run(what, env)
+      return r.exitCode === 0 && !r.isStdoutTruncated ? r.stdout : null
+    } catch { return null } // git did not start or took too long
   }
+  const names = ownFilters(await ask(CONFIG_LIST) ?? '')
+  if (!names) return { out: null, off: [], unread: true }
+  const env = filtersOff(names, count)
+  if (names.length && !areOff(await ask(CONFIG_LIST, env) ?? '', names)) return { out: null, off: [], unread: true }
+  const out = await ask(['status', ...args, '--ignore-submodules=dirty'], env)
+  return { out, off: names, unread: out === null && names.length > 0 }
 }
 
 export function clip(text) {

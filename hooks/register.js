@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_ENV, SAFE_GIT, gitStatus } from './lib/util.js'
+import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -192,7 +192,7 @@ async function loadView($) {
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
-  const { out, off, unread } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--short'])
+  const { out, off } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--short'])
   const status = (out || '').trim()
   const log = await git($, root, ['log', '--oneline', '-8'])
   const upstream = await git($, root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
@@ -213,7 +213,7 @@ async function loadView($) {
       contextPercent: usage.context.percent, contextTokens: usage.context.tokens, contextWindow: usage.context.window,
       rateLimits: usage.rateLimits, costUsd: usage.cost?.usd,
     },
-    git: branch === null ? {} : { branch, head, ahead, behind, dirty: unread ? null : status.split('\n').filter(Boolean).length, status, log: log || '', ...(off.length && { filtersOff: off }) },
+    git: branch === null ? {} : { branch, head, ahead, behind, dirty: out === null ? null : status.split('\n').filter(Boolean).length, status, log: log || '', ...(off.length && { filterNote: filterNote(off) }) },
     commits,
   }
 }

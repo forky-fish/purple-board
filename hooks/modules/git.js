@@ -102,7 +102,7 @@ async function loadStatus(ctx, cwd) {
 
 function renderStatus(ctx, el, s) {
   if (!s) return [el.Text({ key: 'none', dimColor: true, children: ['Not a git repository.'] })]
-  if (s.unread) return [el.Text({ key: 'unread', color: 'yellow', children: ['status not read: the names of the filters in this repository’s config are unknown, so git status did not run.'] })]
+  if (s.unread) return [el.Text({ key: 'unread', color: 'yellow', children: ['status not read: this repository’s config names programs that git status would run and that could not be switched off.'] })]
   const files = s.files.slice(0, MAX_FILES).map((line, i) => {
     const code = line.slice(0, 2)
     const color = code === '??' ? 'gray' : /[UD]/.test(code) ? 'red' : code[0] !== ' ' ? 'green' : 'yellow'

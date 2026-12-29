@@ -158,17 +158,36 @@ const SAFE_ENV = { GIT_NO_LAZY_FETCH: '1' };
 // can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
 // program) and those of the scopes local and worktree are switched off for the status call. They go through the
 // environment because `-c` splits a name at its first `=`. Filters of the global or system config (git-lfs) stay on.
-// Copies of FILTER_QUERY, filtersOff and filterNote in hooks/lib/util.js; tests/safe-git.test.mjs compares them.
-const FILTER_QUERY = ['config', '--show-scope', '--includes', '-z', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$'];
+// Copies of the functions in hooks/lib/util.js; tests/safe-git.test.mjs compares them.
+const CONFIG_LIST = ['config', '--list', '--show-scope', '--includes', '-z', '--name-only'];
 
-// `listed`: output of FILTER_QUERY; `count`: GIT_CONFIG_COUNT of the environment, whose entries stay.
-function filtersOff(listed, count) {
-  const parts = listed.split('\0');
+// Names of the filters in the repository's own config; null when the status must not run:
+// - the list is not whole. It ends with an entry of SAFE_GIT, so an answer without that is no answer;
+// - a name is no valid text (it arrives with U+FFFD), so it cannot be handed back to git;
+// - the repository adds a program to the person's own git-lfs (lfs.extension.<name>), which no filter entry stops.
+// Any other global filter that takes a program from the repository's config is not covered.
+function ownFilters(list) {
+  const parts = list.split('\0');
   const names = new Set();
+  let whole = false;
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    if (parts[i] === 'local' || parts[i] === 'worktree') names.add(parts[i + 1].slice('filter.'.length, parts[i + 1].lastIndexOf('.')));
+    const scope = parts[i], key = parts[i + 1];
+    if (scope === 'command' && key === 'log.showsignature') whole = true;
+    if (scope !== 'local' && scope !== 'worktree') continue;
+    if (key.toLowerCase().startsWith('lfs.extension.')) return null;
+    const m = key.match(/^filter\.([^]*)\.(?:clean|process)$/);
+    if (!m) continue;
+    if (m[1].includes('\ufffd')) return null;
+    names.add(m[1]);
   }
-  const env = {};
+  return whole ? [...names] : null;
+}
+
+// Environment of a status call without these filters. `count`: GIT_CONFIG_COUNT so far, whose entries stay.
+// The status must not write the index (GIT_OPTIONAL_LOCKS): with a filter off it would record files as unchanged
+// that are changed for the person's own git.
+function filtersOff(names, count) {
+  const env = { GIT_OPTIONAL_LOCKS: '0' };
   let n = Number(count) || 0;
   for (const name of names) {
     for (const [key, value] of [['clean', ''], ['process', ''], ['required', 'false']]) {
@@ -176,14 +195,21 @@ function filtersOff(listed, count) {
       env['GIT_CONFIG_VALUE_' + n++] = value;
     }
   }
-  if (names.size) env.GIT_CONFIG_COUNT = String(n);
-  return { names: [...names], env };
+  if (names.length) env.GIT_CONFIG_COUNT = String(n);
+  return env;
 }
 
-// What a view says about the filters that are off; the names are the repository's text.
+// `list` was read with that environment: did git take every entry? One that does not know GIT_CONFIG_COUNT ignores it.
+function areOff(list, names) {
+  const parts = list.split('\0');
+  const given = new Set(parts.filter((_, i) => i % 2 && parts[i - 1] === 'command'));
+  return names.every((name) => ['clean', 'process', 'required'].every((key) => given.has(`filter.${name}.${key}`)));
+}
+
+// What a view says about them. The names are the repository's text: no control, direction or invisible characters.
 function filterNote(names) {
-  if (!names || !names.length) return '';
-  const shown = names.slice(0, 3).map((n) => String(n).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40));
+  if (!names.length) return '';
+  const shown = names.slice(0, 3).map((n) => '"' + n.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 40) + '"');
   return 'repository filters off: ' + shown.join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
 }
 
@@ -198,12 +224,15 @@ function git(dir, args, env) {
   }
 }
 
-// The only `git status` of this script; the same steps as gitStatus in hooks/lib/util.js.
+// The only `git status` of this script; the same steps as gitStatus in hooks/lib/util.js. dirty: null = not read.
 function gitStatus(dir) {
-  let listed = '';
-  try { listed = runGit(dir, FILTER_QUERY); } catch (e) { if (e.status !== 1) return { dirty: null, off: [] }; } // 1: no such name
-  const { names, env } = filtersOff(listed, process.env.GIT_CONFIG_COUNT);
-  return { dirty: (git(dir, ['status', '--porcelain', '--ignore-submodules=dirty'], env) || '').split('\n').filter(Boolean).length, off: names };
+  const list = (env) => { try { return runGit(dir, CONFIG_LIST, env); } catch { return ''; } };
+  const names = ownFilters(list());
+  if (!names) return { dirty: null, off: [] };
+  const env = filtersOff(names, process.env.GIT_CONFIG_COUNT);
+  if (names.length && !areOff(list(env), names)) return { dirty: null, off: [] };
+  const out = git(dir, ['status', '--porcelain', '--ignore-submodules=dirty'], env);
+  return { dirty: out === null ? null : out.split('\n').filter(Boolean).length, off: names };
 }
 
 function liveFacts(dir, width) {
@@ -289,7 +318,7 @@ function stateOverview(record, width) {
   if (g.branch !== undefined && g.branch !== null) {
     const sync = g.ahead || g.behind ? ` ↑${g.ahead || 0} ↓${g.behind || 0}` : '';
     out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : g.dirty === null ? 'status not read' : 'clean'}`);
-    if (Array.isArray(g.filtersOff)) out.push(...wrap(`${S.yellow}${filterNote(g.filtersOff)}${S.reset}`, width, '  '));
+    if (g.filterNote) out.push(...wrap(`${S.yellow}${g.filterNote}${S.reset}`, width, '  '));
   }
   const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [label(r.kind), r.percentUsed])].filter(([, p]) => p >= 85);
   if (hot.length) out.push(`${esc('1;7;31')} ⚠ ${hot.map(([l, p]) => `${l} ${Math.round(p)}%`).join(' · ')} ${S.reset}`);

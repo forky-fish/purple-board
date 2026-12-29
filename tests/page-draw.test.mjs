@@ -26,7 +26,7 @@ function open(tab = 'overview') {
       querySelectorAll: () => buttons,
     }
   }
-  for (const m of html.slice(0, html.indexOf('<script>')).matchAll(/ id="([^"]+)"/g)) nodes[m[1]] = element(m[1])
+  for (const m of html.slice(0, html.indexOf('<script>')).matchAll(/<[^>]* id="([^"]+)"[^>]*>/g)) { nodes[m[1]] = element(m[1]); nodes[m[1]].hidden = / hidden[ >]/.test(m[0]) }
   const context = {
     document: { getElementById: (id) => nodes[id] ?? null }, localStorage: { getItem: () => tab, setItem() {} },
     setInterval: (f) => { poll = f }, setTimeout: (f) => { later.push(f) }, alert: (t) => { alerts.push(t) },

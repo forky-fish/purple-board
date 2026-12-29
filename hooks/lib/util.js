@@ -103,7 +103,7 @@ export async function gitStatus(run, count, args) {
 // the modules get clean every text on its way out. A terminal sequence goes as a whole, not only its ESC.
 const SEQUENCE = new RegExp([
   /\x1b\[[0-?]*[ -/]*[@-~]/, // CSI: colour, cursor
-  /\x1b[\]PX^_][^\x07\x1b\x80-\x9f\r\n]*(?:\x07|\x1b\\|\x9c)?/, // title, link and other strings; one without an end takes its line at most
+  /\x1b[\]PX^_][^\x07\x1b\x80-\x9f\r\n]*(?:\x1b\\)?/, // title, link and other strings; one without an end takes its line at most (CONTROL takes the ends of one character)
   /\x1b[ -/]+[0-~]/, // character set
   /\x1b[0-?DEHMNOZcno|}~]/, // one character: save the cursor, reset
   // the same in one character. A text that was decoded wrongly holds these too: only a whole sequence goes, no word of the text

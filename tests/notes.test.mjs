@@ -22,7 +22,7 @@ function setup(files = {}, root = '/home/u/proj') {
   const rows = () => draw().filter((n) => n.key?.startsWith('n-'))
   return { ctx, draw, find, rows, d: () => ctx.live('notes') }
 }
-const P = '/D/notes/projects/home-u-proj.md', G = '/D/notes/global.md'
+const P = '/D/notes/projects/home-u-proj-2eccfc35.md', G = '/D/notes/global.md'
 
 test('slug: non-alphanumerics collapse to one dash, ends trimmed, last 80 characters, never empty', () => {
   assert.equal(slug('/home/u/proj'), 'home-u-proj')
@@ -38,7 +38,7 @@ test('slug: non-alphanumerics collapse to one dash, ends trimmed, last 80 charac
 test('notePath: global file or per-project file', () => {
   const ctx = { dir: '/D', root: '/home/u/proj' }
   assert.equal(notePath(ctx, 'global'), '/D/notes/global.md')
-  assert.equal(notePath(ctx, 'project'), '/D/notes/projects/home-u-proj.md')
+  assert.equal(notePath(ctx, 'project'), '/D/notes/projects/home-u-proj-2eccfc35.md')
 })
 
 test('parse and format: task lines carry text, other lines stay untouched, final newline handled', () => {

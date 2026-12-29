@@ -80,7 +80,8 @@ test('serve /sessions: rows joined with live files, order, names and models; cur
   s.stop()
 })
 
-const noteFile = (s, scope) => path.join(s.home, 'notes', scope === 'global' ? 'global.md' : path.join('projects', s.proj.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) + '.md'))
+const { notePath } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js')) // the plugin's name for the file
+const noteFile = (s, scope) => notePath({ dir: s.home, root: s.proj }, scope)
 
 test('serve /notes: add, toggle, delete with the shown text; wrong text or index changes nothing', async () => {
   const s = await start()

@@ -7,12 +7,29 @@ import { heading, spacer } from '../lib/util.js'
 const MAX_NOTES = 30 // shown per list
 const ITEM = /^- \[( |x|X)\] (.*)$/
 
+// PBq1224b-3: the readable part alone is the same for /h/my_app and /h/my-app, so the name of a project's file
+// ends in a hash of the whole path (FNV-1a, 32 bit; no secret, it only keeps two folders apart).
+// bin/session-dock holds the same functions; tests/notes-file.test.mjs compares the names.
 export function slug(root) {
   return String(root).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'root'
 }
 
+function pathHash(root) {
+  let h = 0x811c9dc5
+  for (const c of String(root).replace(/\/+$/, '').split('')) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
 export function notePath(ctx, scope) {
-  return ctx.dir + '/notes/' + (scope === 'global' ? 'global.md' : 'projects/' + slug(ctx.root) + '.md')
+  return ctx.dir + '/notes/' + (scope === 'global' ? 'global.md' : 'projects/' + slug(ctx.root) + '-' + pathHash(ctx.root) + '.md')
+}
+
+// The text of a list. A project without a file of its own reads the one from before the hash. That file stays as
+// it is: it does not say which project it belongs to, and another one with the same readable part may need it too.
+async function readList(ctx, scope) {
+  try { return await ctx.readFile(notePath(ctx, scope)) } catch { /* none yet */ }
+  if (scope === 'global') return ''
+  try { return await ctx.readFile(ctx.dir + '/notes/projects/' + slug(ctx.root) + '.md') } catch { return '' }
 }
 
 // lines -> [{ raw, done?, text? }]; only task lines carry text
@@ -53,7 +70,7 @@ export default {
   async load(ctx) {
     const d = ctx.live('notes')
     for (const scope of ['project', 'global']) {
-      try { d[scope] = parse(await ctx.readFile(notePath(ctx, scope))) } catch { d[scope] = [] }
+      d[scope] = parse(await readList(ctx, scope))
     }
   },
 
@@ -67,8 +84,7 @@ export default {
     const at = list[d.cursor]
     const reload = async () => { await this.load(ctx); ctx.invalidate() }
     const mutate = async (scope, change) => {
-      let lines = []
-      try { lines = parse(await ctx.readFile(notePath(ctx, scope))) } catch { /* new file */ }
+      const lines = parse(await readList(ctx, scope))
       change(lines)
       await ctx.writeFile(notePath(ctx, scope), format(lines))
       await reload()

@@ -105,6 +105,6 @@ Two optional JSON files choose the tabs and their order:
 | `~/.claude/session-dock/sessions/<id>.json` | per-session state and last view |
 | `~/.claude/session-dock/cmd/<id>.json` | commands for a running session, e.g. `{"reset": <ms>}` |
 | `~/.claude/session-dock/notes/global.md` | global notes, `- [ ] text` per line |
-| `~/.claude/session-dock/notes/projects/<slug>.md` | notes of one project (slug of its root path) |
+| `~/.claude/session-dock/notes/projects/<slug>-<hash>.md` | notes of one project (slug and hash of its root path); a `<slug>.md` from before is read until the project saves a note, and is never changed |
 
 State files older than a few weeks are not pruned automatically; delete them by hand.

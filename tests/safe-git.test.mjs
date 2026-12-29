@@ -165,7 +165,7 @@ test('tmux and browser views (bin/session-dock): the live git facts run no helpe
 // config (scopes local and worktree) before it asks for the status.
 
 const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({ t: k, ...p })]))
-const words = (nodes) => (nodes ?? []).map((n) => (typeof n === 'string' ? n : n && typeof n === 'object' ? words(n.children) : '')).join('\n')
+const words = (nodes) => (nodes ?? []).map((n) => (typeof n === 'string' ? n : n && typeof n === 'object' ? (n.label ?? words(n.children)) : '')).join('\n')
 const runner = (e, root) => async (argv, _t, cwd = root, extra) => {
   const r = spawnSync(argv[0], argv.slice(1), { cwd, env: { ...e, ...extra }, encoding: 'utf8' }) // env is set over the host's own
   return { exitCode: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' }

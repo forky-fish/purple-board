@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #48 (PBq1229b-9), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
+Audit lines: #12-#44, #46, #47 merged (`main` `f58c01e`; #38 was checked in Firefox by brain:2). In review: #48 (PBq1229b-9), #45 (PBq1229b-1, `/clear`, medium, `95e6145`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n`: 308/308, brain:7's random runs clean, 9 of 10 mutants; the tenth was built wrongly, `b-1p.json` has it right (twice). The last run is `jobb1p.sh` as `pb-q1229b-gate1p`. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.

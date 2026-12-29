@@ -100,8 +100,8 @@ export async function gitStatus(run, count, args) {
 
 // PBq1229b-7: the host refuses the whole tree, and with it the pane, when one text of it holds a control character other
 // than tab, line feed and carriage return. Texts come from files, commands, commits and titles, so the constructors that
-// the modules get clean every text on its way out. A terminal sequence goes as a whole (colour, link), not only its ESC.
-const SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+// the modules get clean every text on its way out. A terminal sequence goes as a whole (colour, character set, link), not only its ESC.
+const SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[ -/]+[0-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g
 export const printable = (v) => (typeof v === 'string' ? v.replace(SEQUENCE, '').replace(CONTROL, '') : v)
 

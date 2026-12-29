@@ -349,6 +349,57 @@ for (const [who, call] of Object.entries(CALLERS)) {
   })
 }
 
+test('gitStatus: a query or a status that fails, throws or is cut off never ends in an unchecked status', async () => {
+  const { gitStatus, FILTER_QUERY } = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
+  const ask = async (query, status = { exitCode: 0, stdout: '## main\n' }) => {
+    const asked = []
+    const answer = (x) => { if (x instanceof Error) throw x; return x }
+    const r = await gitStatus(async (args, e) => { asked.push([args, e]); return answer(args[0] === 'config' ? query : status) }, undefined, ['-b'])
+    assert.deepEqual(asked[0][0], FILTER_QUERY)
+    return { ...r, asked: asked.length, args: asked[1]?.[0], env: asked[1]?.[1] }
+  }
+  const listed = { exitCode: 0, stdout: 'local\0filter.x.clean\0' }
+  const unread = { out: null, off: [], unread: true, asked: 1, args: undefined, env: undefined }
+  for (const query of [new Error('timeout'), { exitCode: 129, stdout: '' }, { exitCode: 128, stdout: '' }, { ...listed, isStdoutTruncated: true }]) assert.deepEqual(await ask(query), unread, JSON.stringify(query))
+  const args = ['status', '-b', '--ignore-submodules=dirty']
+  assert.deepEqual(await ask({ exitCode: 1, stdout: '' }), { out: '## main\n', off: [], unread: false, asked: 2, args, env: {} })
+  for (const status of [new Error('timeout'), { exitCode: 128, stdout: 'half' }]) {
+    const r = await ask(listed, status)
+    assert.deepEqual([r.out, r.off, r.unread, r.args, r.env.GIT_CONFIG_COUNT], [null, ['x'], false, args, '3'], String(status))
+  }
+})
+
+test('the core hands the Git tab its environment: a status asked through ctx carries every entry', async () => {
+  const mod = await import(path.join(ROOT, 'hooks', 'register.js') + '?ctx-env')
+  const files = new Map([['/h/.claude/session-dock/config.json', '{"tabs":["git"]}'], ['/r/.git/HEAD', 'ref: refs/heads/main']]), asked = [], timers = []
+  const $ = {
+    env: { get: async (k) => ({ HOME: '/h', GIT_CONFIG_COUNT: '2' })[k] },
+    session: { root: async () => '/r', id: async () => 'sid', model: async () => 'm', turns: async () => 1, messages: async () => [], usage: async () => ({ startedAt: 1, context: { percent: 1, tokens: 1, window: 2 }, rateLimits: [] }) },
+    process: { run: async (argv, o) => {
+      if (argv.includes('--show-scope')) return { exitCode: 0, stdout: 'local\0filter.x.clean\0' }
+      if (argv.includes('status')) asked.push([argv.slice(1 + FLAGS.length), o])
+      return { exitCode: 0, stdout: argv.includes('rev-parse') ? '/r' : argv.includes('status') ? '## main' : '' }
+    } },
+    fs: {
+      read: async (p) => { if (!files.has(p)) throw new Error('ENOENT ' + p); return files.get(p) },
+      write: async () => {}, exists: async (p) => files.has(p), list: async () => [], remove: async () => {},
+    },
+    command: { register: async () => {} }, clock: { every: (_ms, fn) => timers.push(fn) }, agent: { list: async () => [] },
+    ui: { invalidate: () => {}, close: async () => {}, open: async () => {}, panes: async () => [{ id: 'session-dock' }], resolve: () => el },
+  }
+  const handlers = []
+  mod.register((event, a, b) => handlers.push(b ? { event, fn: b } : { event, fn: a }), {})
+  await handlers.find((h) => h.event === 'session.start').fn($, {}, async (x) => x)
+  await timers[0]($) // the timer reloads the active tab of an open pane
+  const entries = {
+    GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
+    GIT_CONFIG_COUNT: '5',
+  }
+  const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--short'))
+  assert.ok(tab.length && core.length, JSON.stringify(asked.map(([args]) => args)))
+  for (const [args, o] of [...tab, ...core]) assert.deepEqual([o.cwd, o.env], ['/r', entries], args.join(' '))
+})
+
 test('one rule: hooks/lib/util.js and bin/session-dock list, switch off and name filters the same way', async () => {
   const util = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
   const source = fs.readFileSync(BIN, 'utf8')

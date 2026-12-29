@@ -106,7 +106,7 @@ After `/reload-plugins`, `/sdock` comes back with the next message you send.
 |---|---|---|---|
 | **Overview** | status, model, branch, context and 5 h / 7 d meters with alarm, trend, cost, plan line, *Since you were away* (turns, commits, files, tests, subagents, timeline of answers) | `x` reset | **beta**: used daily |
 | **Plan** | the session's task list (TodoWrite / task tools) with progress | | experimental |
-| **Sessions** | every session of the last 24 h: status, name, project, model, context, branch | | experimental |
+| **Sessions** | sessions of the last 24 h that run the dock: status, name, project, model, context, branch | | experimental |
 | **Agents** | subagents of this session | | experimental: untested with real agents |
 | **Notes** | a list per project and a global one, kept across sessions | `a` add · `j`/`k` move · `t` done · `d d` delete · `m` move list · `p` target list | alpha: just reworked |
 | **Artifacts** | artifacts published, attached (`/artifacts`) or linked in the session, as links | | experimental: links only, no preview in the pane |
@@ -163,7 +163,7 @@ tokens, no access to the plugin API outside the core, nothing may break a sessio
 
 The dock reads your session locally and writes only to `~/.claude/session-dock/` (session
 state, notes). It sends nothing anywhere. The timeline stores the first line of each answer
-in that directory; delete it to forget. Keep cards and notes free of secrets.
+in that directory; a session's file is removed after 30 days without use, or delete it to forget. Keep cards and notes free of secrets.
 
 ## License
 

@@ -151,6 +151,30 @@ test('serve /reset: asks the plugin through a command file; 404 without a sessio
   s.stop(); none.stop()
 })
 
+test('serve /reset: the session the page shows is the one that starts over, also when another one is newer', async () => {
+  const s = await start({ records: [{ view: { session: { id: 'shown' } }, updatedAt: NOW() - 5000 }, { view: { session: { id: 'newer' } } }, { view: { session: { id: 'old', cwd: '/x' } } }] })
+  const old = new Date(NOW() - 48 * 3600_000); fs.utimesSync(path.join(s.home, 'sessions', 'old.json'), old, old)
+  fs.writeFileSync(path.join(s.home, 'sessions', 'odd.json'), JSON.stringify({ v: 2, updatedAt: 1, state: {}, view: { session: { id: '../odd', cwd: s.proj } } }))
+  const cmds = () => { try { return fs.readdirSync(path.join(s.home, 'cmd')).sort() } catch { return [] } }
+  for (const session of ['ghost', '../sessions/shown', '../odd', 'shown.json', '', 7, null, ['shown']]) assert.equal((await s.post('/reset', { session })).status, 404, JSON.stringify(session))
+  assert.deepEqual(cmds(), []); assert.equal(fs.existsSync(path.join(s.home, 'odd.json')), false)
+  assert.equal((await s.post('/reset', { session: 'shown' })).status, 204); assert.deepEqual(cmds(), ['shown.json'])
+  assert.equal((await s.post('/reset', { session: 'old' })).status, 204); assert.deepEqual(cmds(), ['old.json', 'shown.json']) // whatever its age
+  assert.equal((await s.post('/reset', {})).status, 204); assert.deepEqual(cmds(), ['newer.json', 'old.json', 'shown.json']) // no id: the newest, as before
+  s.stop()
+})
+
+test('serve /artifact-file: also a file of the chosen session, whatever its age', async () => {
+  const dirs = tmp('sdock-art-'), page = path.join(dirs, 'page.html'), other = path.join(dirs, 'other.html'); fs.writeFileSync(page, 'mine'); fs.writeFileSync(other, 'not chosen')
+  const records = [['old', page], ['old2', other]].map(([id, file_path]) => ({ view: { session: { id } }, state: { modules: { artifacts: { items: [{ url: 'https://claude.ai/artifact/a', title: 'A', file_path }] } } } }))
+  for (const [env, want] of [[{ SESSION_DOCK_SESSION: 'old' }, [200, 404]], [{}, [404, 404]]]) {
+    const s = await start({ records, env }), then = new Date(NOW() - 48 * 3600_000)
+    for (const id of ['old', 'old2']) fs.utimesSync(path.join(s.home, 'sessions', id + '.json'), then, then)
+    assert.deepEqual([(await s.get('/artifact-file?path=' + encodeURIComponent(page))).status, (await s.get('/artifact-file?path=' + encodeURIComponent(other))).status], want)
+    s.stop()
+  }
+})
+
 test('serve: an oversized body is cut off and the notes stay untouched', async () => {
   const s = await start()
   const big = JSON.stringify({ op: 'add', text: 'y'.repeat(30000) })

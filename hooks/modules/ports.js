@@ -1,6 +1,7 @@
 // Ports: TCP ports your own processes listen on (from `ss`), with the ones started inside
 // this project marked. Loads only while the tab is shown.
-const MAX_ROWS = 40
+const MAX_ROWS = 40 // shown
+const MAX_LOOKUPS = 200 // processes asked for their folder; a bound for a machine with very many listeners
 
 // "LISTEN 0 4096 127.0.0.1:7777 0.0.0.0:* users:(("node",pid=1234,fd=20))" -> rows
 export function parseSs(text) {
@@ -34,14 +35,19 @@ export default {
     let r
     try { r = await ctx.run(['ss', '-ltnpH'], 5000) } catch { r = null }
     if (!r || r.exitCode > 0 || (!r.stdout && r.stderr)) { d.error = 'ss is not available (package iproute2).'; d.rows = []; return }
-    const rows = parseSs(r.stdout).slice(0, MAX_ROWS)
-    for (const row of rows.slice(0, 25)) {
+    // Mark first, cut last: ss lists in no useful order, and the project's own server must not fall off the end.
+    const rows = parseSs(r.stdout)
+    const mine = new Map() // by pid: a process can listen on several ports
+    for (const { pid } of rows) {
+      if (mine.has(pid) || mine.size >= MAX_LOOKUPS) continue
+      mine.set(pid, false)
       try {
-        const cwd = (await ctx.run(['readlink', '/proc/' + row.pid + '/cwd'], 2000)).stdout.trim()
-        row.mine = !!cwd && (cwd === ctx.root || cwd.startsWith(ctx.root + '/'))
+        const cwd = (await ctx.run(['readlink', '/proc/' + pid + '/cwd'], 2000)).stdout.trim()
+        mine.set(pid, !!cwd && (cwd === ctx.root || cwd.startsWith(ctx.root + '/')))
       } catch { /* process gone */ }
     }
-    d.rows = rows.sort((a, b) => Number(!!b.mine) - Number(!!a.mine) || a.port - b.port)
+    for (const row of rows) row.mine = !!mine.get(row.pid)
+    d.rows = rows.sort((a, b) => Number(b.mine) - Number(a.mine) || a.port - b.port).slice(0, MAX_ROWS)
   },
 
   render(ctx, el) {

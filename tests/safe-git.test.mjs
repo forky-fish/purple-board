@@ -423,3 +423,125 @@ test('one rule: hooks/lib/util.js and bin/session-dock list, switch off and name
     assert.equal(m.filterNote(['e\x1b[2J\u202ef\n' + 'g'.repeat(60)]), 'repository filters off: e[2Jf' + 'g'.repeat(35))
   }
 })
+
+// ---- PBq1228-2: missing objects ------------------------------------------------------------------
+// A config can call the repository a partial clone. When an object is missing, git fetches it by itself and starts the
+// program in core.sshCommand or remote.<name>.uploadpack for that. GIT_NO_LAZY_FETCH=1 in the environment stops it.
+
+// `missing`: the object to take away; `way`: the config entry that names the program.
+function partialRepo(missing, way = 'core.sshCommand') {
+  const base = tmp('sdock-lazy-'), repo = path.join(base, 'repo'), marker = path.join(base, 'RAN'), script = path.join(base, 'fetch.sh')
+  const e = { ...env }
+  fs.writeFileSync(script, `#!/bin/sh\necho ran >> '${marker}'\nexit 1\n`, { mode: 0o755 })
+  const g = (...args) => {
+    const r = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env: e, encoding: 'utf8' })
+    assert.equal(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr)
+    return r.stdout.trim()
+  }
+  fs.mkdirSync(repo); g('init', '-q', '-b', 'main')
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'hello\n'); g('add', '-A'); g('commit', '-q', '-m', 'one'); g('branch', 'other')
+  g('commit', '-q', '--allow-empty', '-m', 'two')
+  g('config', 'branch.main.remote', '.'); g('config', 'branch.main.merge', 'refs/heads/other')
+  const id = g('rev-parse', missing)
+  for (const [k, v] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'o'], ['remote.o.promisor', 'true']]) g('config', k, v)
+  g('config', 'remote.o.url', way === 'core.sshCommand' ? 'ssh://h.invalid/x' : base); g('config', way, script)
+  fs.rmSync(path.join(repo, '.git', 'objects', id.slice(0, 2), id.slice(2)))
+  return { repo, env: e, ran: () => { const r = fs.existsSync(marker); fs.rmSync(marker, { force: true }); return r }, cleanup: () => fs.rmSync(base, { recursive: true, force: true }) }
+}
+
+// The real core with an open pane on the Git tab: every git call of hooks/, with whether it started the program.
+async function wholePlugin(f, view) {
+  const mod = await import(path.join(ROOT, 'hooks', 'register.js') + '?lazy' + Math.random())
+  const files = new Map([
+    ['/h/.claude/session-dock/config.json', '{"tabs":["git"]}'],
+    ['/h/.claude/session-dock/sessions/sid.json', JSON.stringify({ v: 2, state: { modules: { git: { repo: '', view } } } })],
+  ])
+  const run = runner(f.env, f.repo), calls = [], timers = []
+  const $ = {
+    env: { get: async (k) => (k === 'HOME' ? '/h' : f.env[k]) },
+    session: { root: async () => f.repo, id: async () => 'sid', model: async () => 'm', turns: async () => 1, messages: async () => [], usage: async () => ({ startedAt: 1, context: { percent: 1, tokens: 1, window: 2 }, rateLimits: [] }) },
+    process: { run: async (argv, o) => {
+      f.ran()
+      const r = await run(argv, o.timeoutMs, o.cwd, o.env)
+      if (argv[0] === 'git') calls.push({ args: argv.slice(1 + FLAGS.length).join(' '), ran: f.ran(), env: o.env })
+      return r
+    } },
+    fs: {
+      read: async (p) => { if (files.has(p)) return files.get(p); return fs.readFileSync(p, 'utf8') },
+      write: async (p, t) => { files.set(p, t) }, exists: async (p) => files.has(p), list: async () => [], remove: async () => {},
+    },
+    command: { register: async () => {} }, clock: { every: (_ms, fn) => timers.push(fn) }, agent: { list: async () => [] },
+    ui: { invalidate: () => {}, close: async () => {}, open: async () => {}, panes: async () => [{ id: 'session-dock' }], resolve: () => el },
+  }
+  const handlers = []
+  mod.register((event, a, b) => handlers.push(b ? { event, fn: b } : { event, fn: a }), {})
+  await handlers.find((h) => h.event === 'session.start').fn($, {}, async (x) => x)
+  await timers[0]($)
+  return { calls, record: JSON.parse(files.get('/h/.claude/session-dock/sessions/sid.json')) }
+}
+function terminalView(f) {
+  const home = tmp('sdock-home-')
+  f.ran()
+  const r = spawnSync(process.execPath, [BIN, 'render', f.repo], { env: { ...f.env, SESSION_DOCK_HOME: home }, encoding: 'utf8', timeout: 20000 })
+  fs.rmSync(home, { recursive: true, force: true })
+  assert.equal(r.status, 0, r.stderr)
+  return { ran: f.ran(), text: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
+}
+const LAZY_CASES = [ // what is missing, the Git tab's view, calls that would start the program there
+  ['HEAD^{tree}', 'status', ['status --short --ignore-submodules=dirty', 'status --porcelain=v1 -b --ignore-submodules=dirty']],
+  ['HEAD', 'graph', ['log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD', 'log --graph --all --decorate --oneline --color=never -n 60']],
+]
+
+test('the partial clone is live: without GIT_NO_LAZY_FETCH each of these calls starts the program', () => {
+  for (const [missing, , wanted] of LAZY_CASES) {
+    const f = partialRepo(missing)
+    for (const args of [...wanted, missing === 'HEAD' ? 'log -1 --format=%h' : 'status --porcelain']) {
+      f.ran()
+      for (const [value, runs] of [[undefined, true], ['1', false]]) {
+        spawnSync('git', ['-C', f.repo, ...FLAGS, ...args.split(' ')], { env: { ...f.env, ...(value && { GIT_NO_LAZY_FETCH: value }) } })
+        assert.equal(f.ran(), runs, `${args} with ${value}`)
+      }
+    }
+    f.cleanup()
+  }
+})
+
+test('hooks/: no git call of the core or the Git tab fetches a missing object', async () => {
+  for (const way of ['core.sshCommand', 'remote.o.uploadpack']) {
+    for (const [missing, view, wanted] of LAZY_CASES) {
+      const f = partialRepo(missing, way)
+      const { calls } = await wholePlugin(f, view)
+      assert.deepEqual(calls.filter((c) => c.ran).map((c) => c.args), [], way)
+      for (const args of wanted) assert.ok(calls.some((c) => c.args === args), 'not asked: ' + args + ' in ' + JSON.stringify(calls.map((c) => c.args)))
+      for (const c of calls) assert.equal(c.env?.GIT_NO_LAZY_FETCH, '1', c.args)
+      f.cleanup()
+    }
+  }
+})
+
+test('bin/session-dock: no git call fetches a missing object, and the view comes at once', () => {
+  for (const way of ['core.sshCommand', 'remote.o.uploadpack']) {
+    for (const [missing] of LAZY_CASES) {
+      const f = partialRepo(missing, way)
+      const r = terminalView(f)
+      assert.equal(r.ran, false, missing + ' ' + way)
+      assert.match(r.text, /branch: \S+\n/)
+      f.cleanup()
+    }
+  }
+})
+
+test('a real partial clone still shows its changed file in every view', async () => {
+  const base = tmp('sdock-clone-'), from = path.join(base, 'from'), repo = path.join(base, 'repo')
+  const g = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  fs.mkdirSync(from); g('-C', from, 'init', '-q', '-b', 'main'); g('-C', from, 'config', 'uploadpack.allowFilter', 'true')
+  for (const text of ['one\n', 'two\n']) { fs.writeFileSync(path.join(from, 'a.txt'), text); g('-C', from, 'add', '-A'); g('-C', from, 'commit', '-q', '-m', text.trim()) }
+  g('clone', '-q', '--filter=blob:none', 'file://' + from, repo)
+  assert.match(g('-C', repo, 'rev-list', '--objects', '--all', '--missing=print'), /^\?/m) // the first version of a.txt is not here
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'changed\n')
+  const f = { repo, env: { ...env }, ran: () => false }
+  const { record } = await wholePlugin(f, 'status')
+  assert.deepEqual([record.view.git.dirty, record.view.git.status, record.view.git.log.split('\n').length], [1, 'M a.txt', 2])
+  assert.match(terminalView(f).text, /uncommitted: 1\n/)
+  fs.rmSync(base, { recursive: true, force: true })
+})

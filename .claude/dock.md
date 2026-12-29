@@ -3,12 +3,13 @@
 Goal: work off the free audit lines of purple-board, one pull request each.
 
 ## Now
-Merged: #12, #13, #14. In review: #15 (PBq1224b-3), #16 (PBQ2-2), #17 (PBQ2-3), #18 (PBQ2-4).
-Pushed, no PR yet: PBq1228-1, PBq1228-2 (stacked on it), PBq1224b-4, -5, -6, -8.
+Merged: #12-#16. In review: #17 (PBQ2-3), #18 (PBQ2-4), #19-#22 (PBq1224b-4, -5, -6, -8), purple-orchestrator #885 (two new rows).
+Pushed, no PR yet: PBq1228-1, PBq1228-2 (stacked on it), PBq1224b-7.
 
 ## Waiting for
-- heavy-run gates pb-q1229-gate12 (PBq1224b-4..8), -gate13x and -gate13y (PBq1228-1), -gate14 (PBq1228-2), pb-q1229-mut6
-- review of #11, #15-#18
+- heavy-run gates pb-q1229-gate15 (all open branches on the new main), -gate13z and -mut7 (PBq1228-1), -gate17 (PBq1224b-7)
+- second reading of PBq1228-1 and -2 (subagent)
+- review of #11, #17-#22, purple-orchestrator #885
 
 ## Next
-Green gate: open the PR and request its review (PBq1228-*: tier sec). Then PBq1224b-7.
+Green gate and findings settled: open the PRs for PBq1228-1, -2 (tier sec) and PBq1224b-7. Then PBq1224b-9 and PBQ2-5.

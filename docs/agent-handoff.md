@@ -27,10 +27,13 @@ Round H1 (2026-12-24), kill rate before the round -> now (`--jobs 8`, base opera
 Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up lines that combine `**bold**` with a link
 (the link pattern matches the `[` of an ANSI sequence); it is not pinned by a test. `watch` is covered by `watch.test.mjs` only.
 
-## Resume (2026-12-28, evening)
+## Resume (2026-12-29, morning)
 
-H1 mutation round merged (#8-#10). Audit lines claimed and fixed: PBQ2-1 (#12), PBq1224b-1 (#13), PBq1224b-2 (#14), review requested;
-PBq1224b-3 (#15) is a draft until its first test run. Gates in heavy-run: `pb-q1228-gate` (#12-#14), `pb-q1228-gate3` (#15); on green,
-comment the result and request the review of #15. Worktrees: `~/Workspaces/.worktrees/pb-q1224b-{1,2,3}`, remove after the merge.
-Open: `filter.<name>.clean` from a repository's config still runs on `git status` (measured, see #14); it has no audit line yet.
-`tests/watch.test.mjs` waits a fixed 800 ms and failed once at a load of about 80. Next free line: PBQ2-2.
+Audit lines: #12-#14 merged; #15-#18 (PBq1224b-3, PBQ2-2, -3, -4) in review. Fixed and pushed, no PR yet: `claude/pbq1228-1`,
+`claude/pbq1228-2` (stacked on -1, PR base is that branch), `claude/pbq1224b-{4,5,6,8}`. Their gates in heavy-run: `pb-q1229-gate12`
+(PBq1224b), `-gate13x`/`-gate13y` (PBq1228-1), `-gate14` (PBq1228-2), `-mut6` (`mutate.mjs` on `hooks/lib/util.js`). On green open the PR
+and request the review (PBq1228: tier sec). Then PBq1224b-7. Worktrees: `~/Workspaces/.worktrees/{pb-q1224b-3,pbq2-*,pbq1228-*,pbq1224b-*}`,
+remove after the merge.
+PBq1228-1 was rebuilt after a second reading: the first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
+index with the filter off. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.
+`$.process.run` sets `env` over the host's environment, and the host appends its own `GIT_CONFIG_*` entries after ours (probed, 2.1.358).

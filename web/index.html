@@ -21,7 +21,7 @@ button:hover{border-color:var(--acc)}ul{padding-left:20px;margin:6px 0}li{margin
 .note{display:flex;gap:8px;align-items:center;padding:3px 0}.note span{flex:1}.note.done span{color:var(--mut);text-decoration:line-through}.note button{padding:0 6px}form.row{gap:8px;margin-bottom:8px}form input,form select{font:inherit;font-size:13px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}form input{flex:1}
 iframe.art{width:100%;height:70vh;border:1px solid var(--line);border-radius:6px;margin-top:8px;background:#fff}.tabs.sub{flex-wrap:wrap}
 ul.tl{list-style:none;padding:0}
-</style></head><body><main><nav class="tabs" id="tabs"></nav><div id="app"><p class="sub">loading…</p></div></main>
+</style></head><body><main><nav class="tabs" id="tabs"></nav><p class="alarm" id="off" hidden></p><div id="app"><p class="sub">loading…</p></div></main>
 <script>
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
@@ -40,36 +40,44 @@ const spark=v=>(v||[]).length<2?'':v.map(x=>SPARK[Math.min(7,Math.max(0,Math.flo
 const lab=k=>({five_hour:'5 h',seven_day:'7 d'})[k]||k;
 let tab=(()=>{try{return localStorage.getItem('dock-tab')||'overview'}catch{return 'overview'}})();
 const TABS=[['overview','Overview'],['sessions','Sessions'],['notes','Notes'],['artifacts','Artifacts']];
-function drawTabs(){const t=document.getElementById('tabs');t.innerHTML=TABS.map(([id,l])=>`<button data-t="${id}" class="${id===tab?'on':''}">${l}</button>`).join('');
- t.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.getElementById('app').dataset.sig='';try{localStorage.setItem('dock-tab',tab)}catch{}draw()})}
+const $=id=>document.getElementById(id);
+// Writes only what is new, so a poll without news takes no focus, selection or open list away; true when it wrote.
+const shown={};
+function put(id,html){if(shown[id]===html)return false;shown[id]=html;$(id).innerHTML=html;return true}
+function drawTabs(){const t=$('tabs');t.innerHTML=TABS.map(([id,l])=>`<button data-t="${id}">${l}</button>`).join('');const all=[...t.querySelectorAll('button')];
+ const mark=()=>all.forEach(b=>{b.className=b.dataset.t===tab?'on':''});mark();
+ all.forEach(b=>b.onclick=()=>{tab=b.dataset.t;mark();try{localStorage.setItem('dock-tab',tab)}catch{}draw()})}
+// The answer for the tab `of`; null when there is none, or when the person has gone to another tab meanwhile.
+let last=0;
+async function ask(url,of){let v=null;try{const r=await fetch(url);if(r.ok!==false){v=await r.json();last=Date.now()}}catch{}
+ const off=$('off');off.hidden=v!==null;off.textContent=v!==null?'':'The dock does not answer.'+(last?' Last answer at '+clk(last)+'.':'');
+ return tab===of?v:null}
 const DOTC={busy:'var(--warn)',idle:'var(--ok)',waiting:'var(--bad)',gone:'var(--mut)'};
-async function drawSessions(){let r;try{r=await (await fetch('/sessions')).json()}catch{return}
- document.getElementById('app').innerHTML=r.rows.length?r.rows.map(x=>`<div class="srow${x.status==='gone'?' dim':''}"><span class="dot" style="background:${DOTC[x.status]}"></span><span><b>${x.id===r.current?'▸ ':''}${esc(x.name)}</b> <code>${esc(x.project)}</code></span><span class="sub">${ago(Date.now()-x.updatedAt)}</span><span class="meta">${esc(x.model)} · ${typeof x.context==='number'?Math.round(x.context)+'% ctx':'–'}${x.branch?' · ⎇ '+esc(x.branch):''}</span></div>`).join(''):'<p class="sub">No session active in the last 24 hours.</p>'}
+async function drawSessions(){const r=await ask('/sessions','sessions');if(!r)return;
+ put('app',r.rows.length?r.rows.map(x=>`<div class="srow${x.status==='gone'?' dim':''}"><span class="dot" style="background:${DOTC[x.status]}"></span><span><b>${x.id===r.current?'▸ ':''}${esc(x.name)}</b> <code>${esc(x.project)}</code></span><span class="sub">${ago(Date.now()-x.updatedAt)}</span><span class="meta">${esc(x.model)} · ${typeof x.context==='number'?Math.round(x.context)+'% ctx':'–'}${x.branch?' · ⎇ '+esc(x.branch):''}</span></div>`).join(''):'<p class="sub">No session active in the last 24 hours.</p>')}
 let noteScope='project';
 // true when the note was saved; else the reason is shown
 async function postNote(b){let why='the dock does not answer';try{const r=await fetch('/notes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});if(r.ok)return true;why='HTTP '+r.status;why=(await r.json()).error||why}catch{}alert('Note not saved: '+why);return false}
 function noteList(n,scope,title){return `<h2>${title}</h2>`+(n.length?n.map(x=>`<div class="note${x.done?' done':''}"><button data-op="toggle" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">${x.done?'☑':'☐'}</button><span>${esc(x.text)}</span><button data-op="delete" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">✕</button></div>`).join(''):'<p class="sub">no notes</p>')}
-async function drawNotes(){const typing=document.getElementById('nt');if(typing&&typing.value)return; // do not wipe a half-typed note
- let n;try{n=await (await fetch('/notes')).json()}catch{return}
- const app=document.getElementById('app');
- app.innerHTML=`<form id="nf" class="row"><select id="ns"><option value="project">project</option><option value="global">global</option></select><input id="nt" placeholder="new note" autocomplete="off"><button>Add</button></form>`+noteList(n.project,'project','This project')+noteList(n.global,'global','Global');
- document.getElementById('ns').value=noteScope;document.getElementById('ns').onchange=e=>noteScope=e.target.value;
- document.getElementById('nf').onsubmit=async e=>{e.preventDefault();const t=document.getElementById('nt');const v=t.value.trim();if(!v)return;t.value='';if(await postNote({op:'add',scope:document.getElementById('ns').value,text:v}))return drawNotes();const f=document.getElementById('nt');if(f&&!f.value)f.value=v};
- app.querySelectorAll('.note button').forEach(b=>b.onclick=async()=>{await postNote({op:b.dataset.op,scope:b.dataset.s,index:+b.dataset.i,text:b.dataset.t});drawNotes()})}
+const NOTE_FORM='<form id="nf" class="row"><select id="ns"><option value="project">project</option><option value="global">global</option></select><input id="nt" placeholder="new note" autocomplete="off"><button>Add</button></form><div id="nl"></div>';
+async function drawNotes(){const n=await ask('/notes','notes');if(!n)return;
+ if(put('app',NOTE_FORM)){shown.nl=null; // the form stays while the tab is open, the lists below it follow the file
+  $('ns').value=noteScope;$('ns').onchange=e=>noteScope=e.target.value;
+  $('nf').onsubmit=async e=>{e.preventDefault();const t=$('nt');const v=t.value.trim();if(!v)return;t.value='';if(await postNote({op:'add',scope:$('ns').value,text:v}))return drawNotes();const f=$('nt');if(f&&!f.value)f.value=v}}
+ if(put('nl',noteList(n.project,'project','This project')+noteList(n.global,'global','Global')))
+  $('nl').querySelectorAll('.note button').forEach(b=>b.onclick=async()=>{await postNote({op:b.dataset.op,scope:b.dataset.s,index:+b.dataset.i,text:b.dataset.t});drawNotes()})}
 let artSel=0;
-async function drawArtifacts(){let r;try{r=await (await fetch('/artifacts')).json()}catch{return}
- const app=document.getElementById('app'),it=r.items;
- if(!it.length){app.innerHTML='<p class="sub">No artifact published in this session.</p>';return}
+async function drawArtifacts(){const r=await ask('/artifacts','artifacts');if(!r)return;const it=r.items;
+ if(!it.length){put('app','<p class="sub">No artifact published in this session.</p>');return}
  if(artSel>=it.length)artSel=0;const a=it[artSel];
- // rebuild only when the selection or list changed, so the iframe is not reloaded every poll
- const sig=JSON.stringify([artSel,it.map(i=>i.url)]);if(app.dataset.sig===sig)return;app.dataset.sig=sig;
- app.innerHTML=`<div class="tabs sub">${it.map((i,n)=>`<button data-n="${n}" class="${n===artSel?'on':''}">${esc(i.title)}</button>`).join('')}</div>
- <div class="row"><span class="sub">${ago(Date.now()-a.at)}</span><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Open original ↗</a></div>
- ${a.html?`<iframe sandbox="allow-scripts" class="art" src="/artifact-file?path=${encodeURIComponent(a.file_path)}"></iframe>`:'<p class="sub">No local HTML source to show; use Open original.</p>'}`;
- app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{artSel=+b.dataset.n;drawArtifacts()})}
-async function draw(){drawTabs();if(tab==='artifacts')return drawArtifacts();if(tab==='sessions')return drawSessions();if(tab==='notes')return drawNotes();return drawOverview()}
-async function drawOverview(){let s;try{s=await (await fetch('/state')).json()}catch{return}
- if(!s.view){document.getElementById('app').innerHTML='<p class="sub">no session found for this directory: start Claude Code here with the session-dock plugin</p>';return}
+ // the age stands apart: it changes every minute, and new html would load the iframe again
+ if(put('app',`<div class="tabs sub">${it.map((i,n)=>`<button data-n="${n}" class="${n===artSel?'on':''}">${esc(i.title)}</button>`).join('')}</div>
+ <div class="row"><span class="sub" id="aa"></span><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Open original ↗</a></div>
+ ${a.html?`<iframe sandbox="allow-scripts" class="art" src="/artifact-file?path=${encodeURIComponent(a.file_path)}"></iframe>`:'<p class="sub">No local HTML source to show; use Open original.</p>'}`)){shown.aa=null;$('app').querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{artSel=+b.dataset.n;drawArtifacts()})}
+ put('aa',ago(Date.now()-a.at))}
+async function draw(){if(tab==='artifacts')return drawArtifacts();if(tab==='sessions')return drawSessions();if(tab==='notes')return drawNotes();return drawOverview()}
+async function drawOverview(){const s=await ask('/state','overview');if(!s)return;
+ if(!s.view){put('app','<p class="sub">no session found for this directory: start Claude Code here with the session-dock plugin</p>');return}
  const {session:se={},usage:u={},git:g={},commits=[]}=s.view,ov=(s.state.modules||{}).overview||{},d=ov.away||{},files=d.files||[];
  const stale=Date.now()-s.updatedAt>6e5,busy=se.busy&&!stale;
  const hot=[['context',u.contextPercent],...(u.rateLimits||[]).map(r=>[lab(r.kind),r.percentUsed])].filter(([,p])=>p>=85);
@@ -77,7 +85,7 @@ async function drawOverview(){let s;try{s=await (await fetch('/state')).json()}c
  if(commits.length){b.push(`${commits.length} commits${d.pushes?', pushed':''}<ul>${commits.slice(0,5).map(c=>`<li><code>${esc(c.slice(0,80))}</code></li>`).join('')}</ul>`)}
  if(files.length)b.push(`${files.length} files edited: ${files.slice(-6).map(f=>`<code>${esc(f)}</code>`).join(' ')}`);
  if(d.tests)b.push(`tests run ${d.tests}×`);if(d.agents)b.push(`${d.agents} subagents`);
- document.getElementById('app').innerHTML=`
+ if(put('app',`
  <h1><span class="dot" style="background:${busy?'var(--warn)':stale?'var(--mut)':'var(--ok)'}"></span>${esc(se.name||'session')}</h1>
  <div class="sub"><code>${esc(se.model||'?')}</code> · ${g.branch==null?'no git repository':esc(g.branch||'no branch')+(g.dirty?' · '+g.dirty+' uncommitted':g.dirty===null?' · status not read':' · clean')}${g.filterNote?'<br>'+esc(g.filterNote):''}</div>
  ${planLine(s)?`<div class="sub">☰ ${esc(planLine(s))}</div>`:''}
@@ -88,7 +96,7 @@ async function drawOverview(){let s;try{s=await (await fetch('/state')).json()}c
  <ul>${b.map(x=>`<li>${x}</li>`).join('')}</ul>
  ${(ov.timeline||[]).length?`<h2>Timeline</h2><ul class="tl">${ov.timeline.slice(-5).map(t=>`<li><span class="sub">${clk(t.at)}</span> ${esc(t.text)}</li>`).join('')}</ul>`:''}
  ${s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:''}
- <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`;
- document.getElementById('reset').onclick=async()=>{await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});setTimeout(draw,1500)}}
-draw();setInterval(draw,3000);
+ <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`))$('reset').onclick=reset}
+async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});if(r.ok){setTimeout(draw,1500);return}why=r.status===404?'no session found for this directory':'HTTP '+r.status}catch{}alert('Not reset: '+why)}
+drawTabs();draw();setInterval(draw,3000);
 </script></body></html>

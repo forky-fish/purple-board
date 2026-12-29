@@ -176,11 +176,11 @@ function renderGraph(ctx, el, lines) {
 }
 
 async function loadBranches(ctx, cwd) {
-  const fmt = '%(HEAD)|%(refname:short)|%(committerdate:unix)|%(upstream:short)|%(upstream:track)'
+  const fmt = ['%(HEAD)', '%(refname:short)', '%(committerdate:unix)', '%(upstream:short)', '%(upstream:track)'].join('\x1f') // a ref name can contain | but no control character
   const out = await git(ctx, cwd, ['for-each-ref', '--sort=-committerdate', '--format=' + fmt, 'refs/heads'])
   if (out === null) return null
   const rows = out.split('\n').filter(Boolean).map((line) => {
-    const [head, name, at, upstream, track] = line.split('|')
+    const [head, name, at, upstream, track] = line.split('\x1f')
     return { current: head === '*', name, at: Number(at) * 1000, upstream, track: track.replace(/[[\]]/g, '') }
   })
   const names = rows.map((r) => r.name)

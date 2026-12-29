@@ -131,9 +131,16 @@ export function plural(n, word) {
 export const MAX_COMMITS = 20
 export const commitCount = (n) => (n > MAX_COMMITS ? MAX_COMMITS + '+ commits' : plural(n, 'commit'))
 
-// A meter row: label, coloured bar, percent.
+// How full a rate-limit window is. The host reports what the last answer said: once the window has ended (resetsAt),
+// nobody knows until the next answer.
+export function limitPercent(limit, now = Date.now()) {
+  return limit.resetsAt && Date.parse(limit.resetsAt) <= now ? undefined : limit.percentUsed
+}
+
+// A meter row; a percentage that was not read is a dash, not 0 %: label, coloured bar, percent.
 export function meter(el, key, label, percent, width = 20) {
-  const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))
+  const known = Number.isFinite(percent)
+  const p = known ? Math.max(0, Math.min(100, Math.round(percent))) : 0
   const filled = Math.round((p / 100) * width)
   return el.Box({
     key, flexDirection: 'row', columnGap: 1,
@@ -141,7 +148,7 @@ export function meter(el, key, label, percent, width = 20) {
       el.Text({ dimColor: true, children: [label.padEnd(8)] }),
       el.Text({ color: level(p), children: ['█'.repeat(filled)] }),
       el.Text({ dimColor: true, children: ['░'.repeat(width - filled)] }),
-      el.Text({ children: [String(p).padStart(3) + '%'] }),
+      el.Text({ children: [known ? String(p).padStart(3) + '%' : '   –'] }),
     ],
   })
 }

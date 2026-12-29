@@ -25,8 +25,9 @@ ul.tl{list-style:none;padding:0}
 <script>
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
-function meter(label,p){p=Math.round(p??0);const c=p>=85?'var(--bad)':p>=65?'var(--warn)':'var(--ok)';
- return `<div class="meter"><span>${esc(label)}</span><div class="track"><div class="fill" style="width:${p}%;background:${c}"></div></div><span>${p}%</span></div>`}
+const limit=r=>r.resetsAt&&Date.parse(r.resetsAt)<=Date.now()?undefined:r.percentUsed; // ended: not known until the next answer
+function meter(label,p){const known=Number.isFinite(p);p=known?Math.round(p):0;const c=p>=85?'var(--bad)':p>=65?'var(--warn)':'var(--ok)';
+ return `<div class="meter"><span>${esc(label)}</span><div class="track"><div class="fill" style="width:${p}%;background:${c}"></div></div><span>${known?p+'%':'–'}</span></div>`}
 function md(t){let h='',list=false;for(const l of t.split('\n')){let m;
  if((m=l.match(/^(#{1,3})\s+(.*)/))){if(list){h+='</ul>';list=false}h+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`}
  else if((m=l.match(/^\s*[-*]\s+(\[[ xX]\]\s+)?(.*)/))){if(!list){h+='<ul>';list=true}h+=`<li>${m[1]?(/x/i.test(m[1])?'☑ ':'☐ '):''}${inl(m[2])}</li>`}
@@ -80,7 +81,7 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  if(!s.view){put('app','<p class="sub">no session found for this directory: start Claude Code here with the session-dock plugin</p>');return}
  const {session:se={},usage:u={},git:g={},commits=[]}=s.view,ov=(s.state.modules||{}).overview||{},d=ov.away||{},files=d.files||[];
  const stale=Date.now()-s.updatedAt>6e5,busy=se.busy&&!stale;
- const hot=[['context',u.contextPercent],...(u.rateLimits||[]).map(r=>[lab(r.kind),r.percentUsed])].filter(([,p])=>p>=85);
+ const hot=[['context',u.contextPercent],...(u.rateLimits||[]).map(r=>[lab(r.kind),limit(r)])].filter(([,p])=>p>=85);
  const b=[`${d.turns||0} turns, ${Math.round((d.workMs||0)/6e4)} min of work`];
  if(commits.length){b.push(`${commits.length>20?'20+':commits.length} commits${d.pushes?', pushed':''}<ul>${commits.slice(0,5).map(c=>`<li><code>${esc(c.slice(0,80))}</code></li>`).join('')}</ul>`)}
  if(files.length)b.push(`${files.length} files edited: ${files.slice(-6).map(f=>`<code>${esc(f)}</code>`).join(' ')}`);
@@ -90,7 +91,7 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  <div class="sub"><code>${esc(se.model||'?')}</code> · ${g.branch==null?'no git repository':esc(g.branch||'no branch')+(g.dirty?' · '+g.dirty+' uncommitted':g.dirty===null?' · status not read':' · clean')}${g.filterNote?'<br>'+esc(g.filterNote):''}</div>
  ${planLine(s)?`<div class="sub">☰ ${esc(planLine(s))}</div>`:''}
  ${hot.length?`<div class="alarm">⚠ ${hot.map(([l,p])=>esc(l)+' '+Math.round(p)+'%').join(' · ')}</div>`:''}
- <h2>Usage</h2>${meter('context',u.contextPercent)}${(u.rateLimits||[]).map(r=>meter(lab(r.kind),r.percentUsed)).join('')}
+ <h2>Usage</h2>${meter('context',u.contextPercent)}${(u.rateLimits||[]).map(r=>meter(lab(r.kind),limit(r))).join('')}
  ${spark(ov.history)?`<div class="sub">trend <span class="spark">${spark(ov.history)}</span></div>`:''}${u.costUsd!==undefined?`<div class="sub">cost $${u.costUsd.toFixed(2)}</div>`:''}
  <div class="row"><h2>Since you were away <span class="sub">(${s.state.since?ago(Date.now()-s.state.since):'session start'})</span></h2><button id="reset">⟲ Reset</button></div>
  <ul>${b.map(x=>`<li>${x}</li>`).join('')}</ul>

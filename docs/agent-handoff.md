@@ -30,7 +30,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#37 merged (`main` `fc60f4b`). In review: #38 (PBq1229b-3, wants a look in a real browser),
+Audit lines: #12-#37 merged (`main` `fc60f4b`). In review: #38 (PBq1229b-3, wants a look in a real browser), #39 (PBq1229-6), #40 (PBq1229b-10),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 - PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n` green, `gate6o` green for agents.js, `gate6q` for file.js, `gate6p` looks for a test that fell once under load (mutate.mjs on the changed
   lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). Stacked on #38: PR after its merge, take main in and run the suite again.
@@ -39,11 +39,10 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
 - PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`, second reading red `ea22e06`): `gate1a` 9 of 10 (one timeout, moved to `gate1c`), `gate1c`, `gate1d`. Not claimed yet: the register had not seen the merge of #32, run
   `next.sh --claim PBq1229b-1` again. Main `fc60f4b` is in it (also in -6, -10).
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, in review.
-- PBq1229b-10 (docs, `claude/pbq1229b-10`): `gate10`. PBq1229-6 (one test, `claude/pbq1229-6`): `pb-q1229-gate6`, the run queued at 18:13. Claim both too.
 - PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14`, then the PR (sev medium). Row in purple-orchestrator #937.
 Next: -4 after -3; -8 after -6; -9 after -8.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
-PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
+Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and
 G-pb-1 wait for an owner decision. In a `git clone --shared` of the primary checkout `origin/main` is the stale local `main`: use the SHA.
 For PBq1229-2 (#32) measured in the real host 2.1.358 with a

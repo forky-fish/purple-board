@@ -1,6 +1,9 @@
 // hooks/modules/git.js: parsing and rendering of the three views, discovery and the picker, on a scripted `run` (mutation round H1).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { ROOT } from './helpers.mjs'
 
@@ -160,7 +163,7 @@ test('graph view: log arguments, colours of refs, arrows, commas, subjects', asy
 
 test('branches view: rows, base detection, merged state, widths, texts', async () => {
   const now = Math.floor(Date.now() / 1000)
-  const refs = [`*|main|${now - 7200}|origin/main|`, ` |feature-with-a-very-long-name-that-exceeds-everything|${now - 86400 * 3}|origin/feature|[ahead 2]`, ` |old|${now - 100000}||`, ` |synced|${now}|origin/synced|`].join('\n')
+  const refs = [`*\x1fmain\x1f${now - 7200}\x1forigin/main\x1f`, ` \x1ffeature-with-a-very-long-name-that-exceeds-everything\x1f${now - 86400 * 3}\x1forigin/feature\x1f[ahead 2]`, ` \x1fold\x1f${now - 100000}\x1f\x1f`, ` \x1fsynced\x1f${now}\x1forigin/synced\x1f`].join('\n')
   const ctx = make({
     answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'for-each-ref' ? refs : a[0] === 'symbolic-ref' ? 'origin/main' : a[0] === 'branch' ? 'main\nold' : null),
     files: { '/r/.git/HEAD': 'ref: refs/heads/main\n' },
@@ -168,7 +171,7 @@ test('branches view: rows, base detection, merged state, widths, texts', async (
   ctx.data('git', () => ({})).view = 'branches'
   await git.load(ctx)
   const calls = ctx.calls.map((c) => c.argv.slice(7))
-  assert.deepEqual(calls.find((a) => a[0] === 'for-each-ref'), ['for-each-ref', '--sort=-committerdate', '--format=%(HEAD)|%(refname:short)|%(committerdate:unix)|%(upstream:short)|%(upstream:track)', 'refs/heads'])
+  assert.deepEqual(calls.find((a) => a[0] === 'for-each-ref'), ['for-each-ref', '--sort=-committerdate', '--format=%(HEAD)\x1f%(refname:short)\x1f%(committerdate:unix)\x1f%(upstream:short)\x1f%(upstream:track)', 'refs/heads'])
   assert.deepEqual(calls.find((a) => a[0] === 'symbolic-ref'), ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
   assert.deepEqual(calls.find((a) => a[0] === 'branch'), ['branch', '--merged', 'main', '--format=%(refname:short)'])
   const b = ctx.live('git').data.branches
@@ -225,4 +228,24 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
   ctx.data('git', () => ({})).view = 'branches'
   await git.load(ctx)
   assert.deepEqual([find(ctx, 'none').children[0], find(ctx, 'none').dimColor], ['Not a git repository.', true])
+})
+
+test('branches view: a branch name may contain the characters a separator could be made of', async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sdock-branch-'))
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+  const g = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, encoding: 'utf8' })
+  g('init', '-q', '-b', 'main'); g('commit', '-q', '--allow-empty', '-m', 'one')
+  const names = ['a|b', '|', 'x,y;z', 'main']
+  for (const name of names.slice(0, 3)) assert.equal(g('branch', name).status, 0, name)
+  const ctx = make({ root: repo, files: { [repo + '/.git/HEAD']: 'ref: refs/heads/main\n' }, run: async (argv, _t, cwd = repo) => {
+    const r = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8' })
+    return { exitCode: r.status ?? 1, stdout: r.stdout, stderr: r.stderr }
+  } })
+  ctx.data('git', () => ({})).view = 'branches'
+  await git.load(ctx)
+  const { rows } = ctx.live('git').data.branches
+  assert.deepEqual(rows.map((r) => r.name).sort(), [...names].sort())
+  assert.ok(rows.every((r) => Math.abs(Date.now() - r.at) < 600000 && r.upstream === '' && r.track === ''), JSON.stringify(rows))
+  assert.equal(find(ctx, 'b-' + rows.findIndex((r) => r.name === 'a|b')).children[2].children[0].trim(), 'just now')
+  fs.rmSync(repo, { recursive: true, force: true })
 })

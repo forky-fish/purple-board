@@ -43,6 +43,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #45 has them at `64353af`; its full run is `pb-q1229b-gate1r1` to `1r4`, result and head to brain:7, then the text of #45 (`pb1.md`).
 - PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, `pb-q1229b-gate15`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16`) are committed locally, not pushed. Claim both, then push, after the next register build; open their PRs after #46, #45, #47.
 - purple-orchestrator #957 is merged: lines -17 and -18. PBq1229b-18 (worktree `pbq1229b-18` on -16 with `main`, red `5042fbf`, `pb-q1229b-gate18`) is committed locally, not pushed; -17 needs #45 first.
+- #46 is merged. Notes for a line (review of #46, no conditions): N1, in text decoded wrongly (UTF-8 read as Latin-1) `printable` drops what is between a `ß` and a later `Ü` of the line (U+009F … U+009C); N2, older: a lone `ESC \` leaves its backslash, and the screen title `ESC k` stays readable.
 Next: -15, -16 after -9, -12 and -17 after -1, -18 after -9.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),

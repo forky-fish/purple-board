@@ -3,10 +3,10 @@
 Goal: work off the free audit lines of purple-board, one pull request each.
 
 ## Now
-Merged: #12-#44, purple-orchestrator #904, #937, #955, #957 (lines -11 to -18). In review: #47 (PBq1229b-8), #46 (PBq1229b-13), #45 (PBq1229b-1, /clear); read round q1229b merged.
+Merged: #12-#44, #46, purple-orchestrator #904, #937, #955, #957 (lines -11 to -18). In review: #47 (PBq1229b-8), #45 (PBq1229b-1, /clear); read round q1229b merged.
 
 ## Waiting for
-- review of #11, #47, #46, #45
+- review of #11, #47, #45
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next

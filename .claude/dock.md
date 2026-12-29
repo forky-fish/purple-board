@@ -10,4 +10,4 @@ Merged: #12-#30, purple-orchestrator #904. In review: #31 (PBq1229-3), #32 (PBq1
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then the next free line.
+Answer conditions of the reviews, remove the worktrees after the merges, then PBq1229-6 (after #31).

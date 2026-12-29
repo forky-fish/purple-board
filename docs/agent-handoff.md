@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-29, noon)
 
 Audit lines: #12-#30 merged (`main` `08c8437`). In review: #31 (PBq1229-3), #32 (PBq1229-2, medium), #33 (PBq1228-3), #34 (PBq1229-5).
-No free line is left and no job is queued. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
+No free line is left and no job is queued. PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1228-3,pbq1229-2,pbq1229-3,pbq1229-5}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and
 G-pb-1 wait for an owner decision. In a `git clone --shared` of the primary checkout `origin/main` is the stale local `main`: use the SHA.
 For PBq1229-2 (#32) measured in the real host 2.1.358 with a

@@ -130,6 +130,7 @@ test('PBq1229b-8: without a realpath that knows -e (macOS) the host is asked; wh
     assert.equal(await say('link.md'), outside('link.md')); assert.equal(await say('out/none.md'), outside('out/none.md')); assert.equal(await say('out/deep/none.md'), outside('out/deep/none.md'))
     assert.equal(await say('dangling.md'), unchecked('dangling.md'))
     ctx.realPath = async () => { throw new Error('$.fs.stat failed: EACCES') }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md'))
+    ctx.realPath = async (p) => { if (p.endsWith('ok.md')) throw new Error('$.fs.stat failed: EACCES'); return p }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // only the file: its folder does not decide
     ctx.realPath = async () => { throw new Error('$.fs.stat failed: ENOENT') }; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // not even the folder
     ctx.realPath = async () => undefined; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md')) // an older host
     delete ctx.realPath; assert.equal(await say('docs/ok.md'), unchecked('docs/ok.md'))

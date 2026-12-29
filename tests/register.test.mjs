@@ -35,6 +35,7 @@ function fakeApi({ files = {}, gitAnswers = {}, open = false, usage, root = '/pr
       read: async (p) => { if (!fs.has(p)) throw new Error('ENOENT ' + p); return fs.get(p) },
       write: async (p, t) => { log.writes.push(p); fs.set(p, t) },
       exists: async (p) => fs.has(p),
+      stat: async (p) => { if (![...fs.keys(), state.root].some((k) => k === p || k.startsWith(p + '/'))) throw new Error('ENOENT ' + p); return { realPath: p } },
       list: async (d) => [...fs.keys()].filter((k) => path.dirname(k) === d).map((k) => ({ name: path.basename(k), kind: 'file', mtimeMs: Date.now() })),
       remove: async (p) => { fs.delete(p) },
     },

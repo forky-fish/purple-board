@@ -20,6 +20,16 @@ export function fileModule({ id, title, file, confine = false }) {
   const path = (ctx) => (confine ? resolveIn(ctx.root, file) : file.startsWith('/') ? file : ctx.root + '/' + file)
   // Why the file is not to be read; '' when it may be.
   const OUTSIDE = 'is not a path inside the session folder.', UNCHECKED = 'could not be checked (realpath -e gives no answer).'
+  // The same with the host's own answer. For a file that is not there the nearest folder that is decides.
+  async function askHost(ctx, root, target) {
+    const r = await ctx.realPath(root)
+    for (let p = target; ; p = p.slice(0, p.lastIndexOf('/'))) {
+      try {
+        const t = await ctx.realPath(p)
+        return !r || !t ? UNCHECKED : inside(r, t) ? '' : OUTSIDE // no answer: a link to nowhere, or an older host
+      } catch (error) { if (!isMissing(error) || p === root) return UNCHECKED }
+    }
+  }
   async function refusal(ctx) {
     if (!confine) return ''
     const root = resolveIn(ctx.root, '.')
@@ -29,14 +39,18 @@ export function fileModule({ id, title, file, confine = false }) {
       // Both lookups must succeed: $.process.run resolves for any exit code (and a BSD realpath
       // has no -e), so check the exit code and a non-empty answer, else refuse.
       const real = async (p, mode = '-e') => {
-        const r = await ctx.run(['realpath', mode, '--', p], 5000)
-        const out = String(r.stdout || '').trim()
-        return r.exitCode === 0 && out ? out : null
+        try {
+          const r = await ctx.run(['realpath', mode, '--', p], 5000)
+          const out = String(r.stdout || '').trim()
+          return r.exitCode === 0 && out ? out : null
+        } catch { return null }
       }
-      const [r, t] = [await real(root), await real(target)]
-      if (r !== null && t !== null) return inside(r, t) ? '' : OUTSIDE
+      const r = await real(root)
+      if (r === null) return await askHost(ctx, root, target) // the folder is there: this realpath has no -e (macOS)
+      const t = await real(target)
+      if (t !== null) return inside(r, t) ? '' : OUTSIDE
       // No such file? -m follows the links of the part that is there: only a path that stays inside may say so.
-      const missing = r === null ? null : await real(target, '-m')
+      const missing = await real(target, '-m')
       return missing === null ? UNCHECKED : inside(r, missing) ? '' : OUTSIDE
     } catch { return UNCHECKED }
   }

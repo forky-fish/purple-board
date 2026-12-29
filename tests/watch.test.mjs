@@ -52,6 +52,10 @@ test('a burst of changes is drawn once, not once per event', async () => {
     await sleep(500) // time for the draws the other events asked for
     const extra = draws() - before
     assert.ok(extra >= 1 && extra <= 2, extra + ' draws for ten changes') // 2: the 5 s tick can fall into the wait
+    // A later change is drawn by its own event as well. By the 5 s tick alone, three in a row would take more than 10 s.
+    const start = Date.now()
+    for (const n of ['A', 'B', 'C']) { fs.writeFileSync(card, `# Later ${n}\n`); await until('later change ' + n, () => out.includes('LATER ' + n)) }
+    assert.ok(Date.now() - start < 8000, `three later changes took ${Date.now() - start} ms`)
   } finally {
     child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(PROJ, { recursive: true, force: true })
   }

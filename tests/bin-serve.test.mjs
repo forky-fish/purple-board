@@ -239,3 +239,27 @@ test('serve: another listen error is named, not called a taken port', async () =
   assert.deepEqual(await r, { code: 1, out: '', err: 'session-dock: listen EACCES: permission denied 127.0.0.1:80\n' })
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+// PBQ2-5: a SESSION_DOCK_PORT that is no port number.
+test('serve: a port that is no port number ends with one line that names the variable, and exit 1', async () => {
+  for (const port of ['70000', '65536', 'abc', '-1', '80.5', 'Infinity', 'a\nb']) {
+    assert.deepEqual(await failing(port), { code: 1, out: '', err: `session-dock: SESSION_DOCK_PORT is no port number: ${JSON.stringify(port)}\n` }, port)
+  }
+})
+
+test('serve: a usable port is passed on, and without the variable it is 7777', async () => {
+  // a preload script prints the port instead of listening: 7777 may belong to a dock that runs on this machine
+  const dir = tmp('sdock-port-'), hook = path.join(dir, 'hook.cjs')
+  fs.writeFileSync(hook, "require('net').Server.prototype.listen = (port) => { console.log(typeof port, port); process.exit(0) }")
+  for (const [given, port] of [[undefined, 7777], ['', 7777], ['0', 0], ['1', 1], ['65535', 65535]]) {
+    const env = { ...process.env, SESSION_DOCK_HOME: '/nonexistent', NODE_OPTIONS: `--require ${hook}`, SESSION_DOCK_PORT: given }
+    if (given === undefined) delete env.SESSION_DOCK_PORT
+    const child = spawn(process.execPath, [BIN, 'serve', ROOT], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+    servers.push(child)
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    const code = await new Promise((resolve) => child.once('close', resolve))
+    assert.deepEqual([code, out], [0, `number ${port}\n`], String(given))
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+})

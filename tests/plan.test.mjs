@@ -176,3 +176,55 @@ test('past 60 tasks the oldest finished ones leave the list and stay in the coun
   s.d().items.forEach((i) => { i.status = 'completed' })
   assert.equal(sum(), 'plan 60/61') // the one that is not shown is still open
 })
+
+// PBq1229b-11: a task that left the list is still known by its id
+const tasks = (s) => ({
+  add: (n, from = 1) => { for (let i = from; i < from + n; i++) s.send('TaskCreate', { subject: 't' + i }, { task: { id: String(i) } }) },
+  set: (id, status) => s.send('TaskUpdate', { taskId: String(id), status }, { success: true }),
+  sum: () => planSummary({ state: { modules: { plan: s.d() } } }),
+})
+
+test('a task that left the list while open can still be finished', () => {
+  const s = session(), t = tasks(s)
+  t.add(61); assert.equal(t.sum(), 'plan 0/61'); assert.equal(s.d().items.some((i) => i.id === '61'), false)
+  for (let i = 1; i <= 60; i++) t.set(i, 'completed')
+  assert.equal(t.sum(), 'plan 60/61')
+  s.send('TaskUpdate', { taskId: '61', subject: 'new text' }, { success: true }); assert.equal(t.sum(), 'plan 60/61')
+  t.set(61, 'in_progress'); assert.equal(t.sum(), 'plan 60/61')
+  t.set(61, 'completed'); t.set(61, 'completed'); assert.equal(t.sum(), 'plan 61/61, all done')
+  assert.equal(plan.render(s.ctx, el).at(-1).children[0], '… and 1 more, 1 of them done')
+})
+
+test('a finished task that left the list can be opened again, deleted, or made anew', () => {
+  const s = session(), t = tasks(s)
+  t.add(60); for (let i = 1; i <= 60; i++) t.set(i, 'completed')
+  t.add(1, 61); t.set(61, 'completed'); assert.equal(t.sum(), 'plan 61/61, all done'); assert.equal(s.d().items.some((i) => i.id === '1'), false)
+  t.set(1, 'pending'); assert.equal(t.sum(), 'plan 60/61')
+  t.set(1, 'deleted'); t.set(1, 'deleted'); assert.equal(t.sum(), 'plan 60/60, all done')
+  t.set(1, 'completed'); assert.equal(t.sum(), 'plan 60/60, all done') // it is not known any more
+  t.add(1, 62); assert.equal(s.d().items.some((i) => i.id === '2'), false); assert.equal(t.sum(), 'plan 60/61')
+  t.add(1, 2); assert.equal(t.sum(), 'plan 59/61') // the same id again: one task, open
+})
+
+test('at most 500 ids of tasks that left are kept; the others stay in the count', () => {
+  const s = session(), t = tasks(s)
+  t.add(561); assert.equal(t.sum(), 'plan 0/561'); assert.equal(s.d().left.length, 500)
+  t.set(560, 'completed'); assert.equal(t.sum(), 'plan 1/561')
+  t.set(561, 'completed'); assert.equal(t.sum(), 'plan 1/561') // the 501st
+})
+
+test('a record from before, with two numbers only, keeps its count; a new list starts over', () => {
+  const s = session(), t = tasks(s)
+  s.ctx.data('plan', () => ({ items: [{ id: '9', content: 'x', activeForm: 'x', status: 'pending' }], gone: { done: 3, open: 2 }, updatedAt: 1, creates: 9 }))
+  t.set(4, 'completed'); assert.equal(t.sum(), 'plan 3/6')
+  t.set(9, 'completed'); assert.equal(t.sum(), 'plan 4/6')
+  s.send('TodoWrite', { todos: [{ content: 'a', status: 'completed' }] }); assert.equal(t.sum(), 'plan 1/1, all done')
+  t.add(61, 100); s.send('TodoWrite', { todos: [{ content: 'a' }] }); t.set(160, 'completed'); assert.equal(t.sum(), 'plan 0/1')
+  t.add(61, 100); s.send('TaskList', {}, { tasks: [{ id: '1', subject: 'a', status: 'pending' }] }); t.set(160, 'completed'); assert.equal(t.sum(), 'plan 0/1')
+})
+
+test('the bar of the meter counts the tasks that left too', () => {
+  const s = session(); s.ctx.data('plan', () => ({ items: [{ id: '1', content: 'x', activeForm: 'x', status: 'completed' }], gone: { done: 0, open: 1 } }))
+  const row = plan.render(s.ctx, el)[0].children
+  assert.deepEqual([row[1].children[0].length, row[2].children[0].length, row.at(-1).children[0]], [10, 10, ' 50%'])
+})

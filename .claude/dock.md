@@ -10,4 +10,4 @@ Merged: #12-#44, #46-#48, purple-orchestrator #904, #937, #955, #957 (lines -11 
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then -12, -15 to -20; -16 and -18 are green, -15 and -17 wait for their gates (`gate15b`, `gate17`, `gate17m`); their PRs come after #45.
+Answer conditions of the reviews, remove the worktrees after the merges, then -12, -15 to -20; -16 and -18 are green, -15 and -17 wait for their gates (`gate15b`, `gate17`, `gate17n`); their PRs come after #45.

@@ -29,14 +29,14 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#16 merged. In review: #17, #18 (PBQ2-3, -4), #19-#22 (PBq1224b-4, -5, -6, -8), purple-orchestrator #885 (new rows
+Audit lines: #12-#16 and #18 merged. In review: #17 (PBQ2-3), #19-#22 (PBq1224b-4, -5, -6, -8), purple-orchestrator #885 (new rows
 PBq1224b-9 and PBQ2-5 from the reviews of #15 and #16; claim them once it is merged and the register is rebuilt).
-Pushed, no PR yet: `claude/pbq1228-1` (`7685742`), `claude/pbq1228-2` (`258e090`, PR base is `claude/pbq1228-1`), `claude/pbq1224b-7` (`18e3c17`).
-Gates in heavy-run: `pb-q1229-gate15` (suite of every open branch on the present `main`, mutants of #17), `-gate13z` and `-gate13w` (PBq1228-1,
+Pushed, no PR yet: `claude/pbq1228-1` (`febb411`), `claude/pbq1228-2` (`e94b4fb`, PR base is `claude/pbq1228-1`), `claude/pbq1224b-7` (`18e3c17`).
+Gates in heavy-run: `pb-q1229-gate15` (suite of every open branch on the present `main`, mutants of #17), `-gate13v` and `-gate13w` (PBq1228-1,
 two halves of the mutants), `-mut7` (`mutate.mjs` on `hooks/lib/util.js`), `-gate18` (PBq1228-2), `-gate17` (PBq1224b-7). On green open the PRs and
 request the review (PBq1228: tier sec). New row PBq1228-3 (older display faults): purple-orchestrator #886. Worktrees:
-`~/Workspaces/.worktrees/{pbq2-3,pbq2-4,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
+`~/Workspaces/.worktrees/{pbq2-3,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and
-called a failed status "Not a git repository". The third version (`7685742`) has had no second reading. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.
+called a failed status "Not a git repository". The third version (`febb411`) has had no second reading. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.
 `$.process.run` sets `env` over the host's environment, and the host appends its own `GIT_CONFIG_*` entries after ours (probed, 2.1.358).

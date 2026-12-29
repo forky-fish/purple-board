@@ -31,7 +31,7 @@ export default {
 
 | Member | Meaning |
 |---|---|
-| `ctx.root`, `ctx.sessionId`, `ctx.dir` | project root, session id, `~/.claude/session-dock` |
+| `ctx.root`, `ctx.sessionId`, `ctx.dir` | project root, session id, `~/.claude/session-dock`. After `/clear` or a resume inside the process a module gets another `ctx`; when the session moves to another folder `root` changes and the live data is empty: keep neither in a module variable |
 | `ctx.data(id, makeDefault)` | persistent per-session data, saved with the session file |
 | `ctx.live(id)` | volatile object, refilled by `load()` |
 | `ctx.view` | shared live facts: `session`, `usage`, `git`, `commits` |

@@ -738,13 +738,13 @@ test('a refresh that meets the change of the id takes no facts of the new sessio
   await t.api.log.timers[0].fn(); assert.deepEqual([recordOf(t.api, 'sid').state, recordOf(t.api, 'sid').view], [before.state, before.view])
 })
 
-test('late work does not write over a record that is open again', async () => {
+test('late work for a session that is open again lands in its record, nothing is lost', async () => {
   const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
   const real = t.api.$.session.usage; let go
   t.api.$.session.usage = async () => { await new Promise((r) => { go = r }); return real() }
   const late = turn(t, 'late'); await settle(); t.api.$.session.usage = real
   t.api.state.sessionId = 'two'; await turn(t, 'two'); t.api.state.sessionId = 'sid'; await turn(t, 'back'); go(); await late
-  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'back'])
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'back', 'late'])
 })
 
 test('buttons of a drawing from before the change work on the present session', async () => {

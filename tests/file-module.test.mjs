@@ -71,3 +71,29 @@ test('buildTabs: tabs from the project config are confined, tabs from the global
   assert.equal(await text(fromGlobal, ctx), 'OUTSIDE')
   fs.rmSync(base, { recursive: true, force: true })
 })
+
+test('PBq1229b-6: no file, not read, empty and refused are told apart', async () => {
+  const { base, root, ctx } = setup()
+  const el = Object.fromEntries(['Text', 'Markdown'].map((k) => [k, (p) => ({ t: k, ...p })]))
+  const say = async (file, confine) => { const m = fileModule({ id: 's', title: 'S', file, confine }); await m.load(ctx); return m.render(ctx, el)[0].children[0] }
+  fs.writeFileSync(path.join(root, 'empty.md'), '')
+  fs.symlinkSync(base, path.join(root, 'out')); fs.symlinkSync(path.join(root, 'docs'), path.join(root, 'in'))
+  const outside = (f) => `Refused: ${f} is not a path inside the session folder.`
+  for (const confine of [false, true]) {
+    assert.equal(await say('TODO.md', confine), 'No file at TODO.md.')
+    assert.equal(await say('no/such/folder.md', confine), 'No file at no/such/folder.md.')
+    assert.equal(await say('in/none.md', confine), 'No file at in/none.md.')
+    assert.equal(await say('empty.md', confine), 'empty.md is empty.')
+    assert.equal(await say('docs', confine), 'Not read: docs (EISDIR).')
+  }
+  assert.equal(await say('out/none.md', true), outside('out/none.md')) // missing, but through a link out of the folder
+  assert.equal(await say('link.md', true), outside('link.md'))
+  assert.equal(await say('../none.md', true), outside('../none.md'))
+  const read = ctx.readFile
+  ctx.readFile = async () => { throw new Error('$.fs.read failed: EACCES') }
+  assert.equal(await say('docs/ok.md', true), 'Not read: docs/ok.md (EACCES).')
+  ctx.readFile = read; assert.equal(await say('docs/ok.md', true), 'docs/ok.md') // read again
+  ctx.run = async () => ({ exitCode: 1, stdout: '' })
+  assert.equal(await say('docs/ok.md', true), 'Refused: docs/ok.md could not be checked (realpath -e gives no answer).')
+  fs.rmSync(base, { recursive: true, force: true })
+})

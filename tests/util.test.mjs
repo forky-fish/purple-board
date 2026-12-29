@@ -78,7 +78,11 @@ test('meter: label, coloured bar, percent; clamps and rounds', () => {
   const neg = u.meter(el, 'k', 'x', -5).children
   assert.equal(neg[1].children[0], '')
   assert.equal(neg[3].children[0], '  0%')
-  assert.equal(u.meter(el, 'k', 'x', undefined).children[3].children[0], '  0%')
+  assert.equal(u.meter(el, 'k', 'x', 0).children[3].children[0], '  0%')
+  for (const none of [undefined, null, NaN]) { // PBq1229b-6: not read is not 0 %
+    const m0 = u.meter(el, 'k', 'x', none, 10).children
+    assert.deepEqual([m0[1].children[0], m0[2].children[0], m0[3].children[0]], ['', '░'.repeat(10), '   –'])
+  }
   assert.equal(u.meter(el, 'k', 'x', 66.6).children[3].children[0], ' 67%')
   assert.equal(u.meter(el, 'k', 'x', 70).children[1].color, 'yellow')
   assert.equal(u.meter(el, 'k', 'x', 70).children[1].children[0].length, 14) // default width 20
@@ -139,4 +143,13 @@ test('clock: local HH:MM with zero padding', () => {
   assert.equal(u.clock(new Date(2026, 0, 2, 3, 4).getTime()), '03:04')
   assert.equal(u.clock(new Date(2026, 0, 2, 23, 59).getTime()), '23:59')
   assert.equal(u.clock(new Date(2026, 0, 2, 10, 10).getTime()), '10:10')
+})
+
+test('limitPercent: a window that has ended is not known until the next answer', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z'), at = (resetsAt) => u.limitPercent({ percentUsed: 92, resetsAt }, now)
+  assert.equal(at('2026-12-29T12:00:01Z'), 92)
+  assert.equal(at('2026-12-29T12:00:00Z'), undefined)
+  assert.equal(at('2026-12-28T12:00:00+01:00'), undefined)
+  assert.equal(at(undefined), 92); assert.equal(at('no time'), 92)
+  assert.equal(u.limitPercent({ percentUsed: 92, resetsAt: '2000-01-01T00:00:00Z' }), undefined)
 })

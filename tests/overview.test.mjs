@@ -212,3 +212,9 @@ test('render digest: more commits than were read say so', () => {
   assert.equal(line(20), '• 20 commits')
   assert.equal(line(21), '• 20+ commits')
 })
+
+test('render meters: a value that was not read or has run out shows a dash and gives no alarm', () => {
+  const s = make({ view: { usage: { rateLimits: [{ kind: 'five_hour', percentUsed: 92, resetsAt: '2000-01-01T00:00:00Z' }, { kind: 'seven_day', percentUsed: 20, resetsAt: '2999-01-01T00:00:00Z' }] } } })
+  assert.deepEqual(['m-context', 'm-five_hour', 'm-seven_day'].map((k) => s.by(k).children[3].children[0]), ['   –', '   –', ' 20%'])
+  assert.equal(s.by('alarm'), undefined)
+})

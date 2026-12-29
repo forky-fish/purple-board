@@ -30,11 +30,10 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#36 merged (`main` `b3fdad3`). In review: #37 (PBq1229b-7),
+Audit lines: #12-#36 merged (`main` `b3fdad3`). In review: #37 (PBq1229b-7), #38 (PBq1229b-3, wants a look in a real browser),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
-- PBq1229b-3 (`claude/pbq1229b-3`, red `8c355b5`): `gate3c`, `gate3e`. `gate3` was red for three surviving mutants, tests added; its suite was green.
 - PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n`, `gate6o` (mutate.mjs on the changed
-  lines: judge survivors, add tests or ledger entries). Stacked on -3: PR after its merge, take main in and run the suite again.
+  lines: judge survivors, add tests or ledger entries). Both halves green (20 of 20). Stacked on #38: PR after its merge, take main in and run the suite again.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
 #37 (PBq1229b-7) has main `b3fdad3` in it (`778c3fd`, its reviewer knows); its suite is `suite2`: note the result in the PR.
@@ -42,7 +41,7 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
   `next.sh --claim PBq1229b-1` again. It touches the lines of #37 in `ui.render`: whoever merges later takes main in and runs the suite again.
 Notes of the reviews of #32 and #36: lines PBq1229b-11 and -12 (after -1) in purple-orchestrator #937, in review.
 - PBq1229b-10 (docs, `claude/pbq1229b-10`): `gate10`. PBq1229-6 (one test, `claude/pbq1229-6`): `pb-q1229-gate6`, the run queued at 18:13. Claim both too.
-PR texts ready: `pb3.md` (-3, put the suite of `gate3e` in). Next: -4 after -3; -8 after -6; -9 after -8.
+Next: -4 after -3; -8 after -6; -9 after -8.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

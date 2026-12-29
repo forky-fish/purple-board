@@ -31,9 +31,12 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-29, noon)
 
 Audit lines: #12-#30, #33, #34 merged (`main` `85c1ae6`). In review: #31 (PBq1229-3), #32 (PBq1229-2, medium),
-and the read round q1229b in purple-orchestrator #922 (PBq1229b-1 to -10; worktree `pb-orch-q1229b`): brain:1: after the merge of #922 start with -5 and -2; -1 (`/clear`) comes first as soon as #32 is merged too.
-No free line is left and no job is queued. PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
-remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and
+and the read round q1229b is merged (#922). Built and pushed, each PR on a green gate (heavy-run `pb-q1229b-gate<n>`; `gate.sh` in the scratchpad):
+PBq1229b-5 (ports), -2 (`gate2a` and `gate2b`), -7 (measured in the real host: only control characters other than tab, LF, CR take the pane away,
+so the core cleans every text) and -3 (page). brain:1: one after the other, chains -3 then -4 and -6 then -8 then -9 (both change the page, -6 after -3);
+-1 (`/clear`) first as soon as #32 is merged. Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session.
+PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
+remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and
 G-pb-1 wait for an owner decision. In a `git clone --shared` of the primary checkout `origin/main` is the stale local `main`: use the SHA.
 For PBq1229-2 (#32) measured in the real host 2.1.358 with a
 throwaway plugin: `$.fs.rename` came with 2.1.333, refuses a link, replaces a read-only file and leaves mode 600; a missing file ends its

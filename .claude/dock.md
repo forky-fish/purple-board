@@ -3,11 +3,11 @@
 Goal: work off the free audit lines of purple-board, one pull request each.
 
 ## Now
-Merged: #12-#30, #33, #34, purple-orchestrator #904. In review: #31 (PBq1229-3), #32 (PBq1229-2), purple-orchestrator #922 (read round q1229b, 10 new lines).
+Merged: #12-#30, #33, #34, purple-orchestrator #904. In review: #31 (PBq1229-3), #32 (PBq1229-2), read round q1229b merged.
 
 ## Waiting for
-- review of #11, #31, #32, purple-orchestrator #922
+- review of #11, #31, #32
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then PBq1229-6 (after #31); PBq1229b-1 first once #922 and #32 are in, until then -5 and -2 (after #922).
+Answer conditions of the reviews, remove the worktrees after the merges, then PBq1229-6 (after #31); PBq1229b-1 first once #32 is in; -5, -2, -7, -3 are built and wait for their gates (`pb-q1229b-gate*`), then -6.

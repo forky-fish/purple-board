@@ -7,7 +7,7 @@ Merged: #12-#23. In review: #24 (PBq1228-1), #25 (PBq1228-2), #26 (PBq1229-1), #
 Pushed, no PR yet: PBq1229-3 (built on #26), PBq1229-4.
 
 ## Waiting for
-- heavy-run gates pb-q1229-gate24 (PBq1229-3), -gate25 (PBq1229-4)
+- heavy-run gates pb-q1229-gate26 (PBq1229-3), -gate25 (PBq1229-4)
 - review of #11, #24, #25, #26, #27, #28, #29, purple-orchestrator #904
 
 ## Next

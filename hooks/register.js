@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { MAX_COMMITS, SAFE_ENV, SAFE_GIT, filterNote, gitStatus, isMissing } from './lib/util.js'
+import { MAX_COMMITS, SAFE_ENV, SAFE_GIT, cleaning, filterNote, gitStatus, isMissing } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -420,7 +420,7 @@ export function register(on, userOptions) {
     let c = ctx
     try { c = await ensure($) } catch { /* what there is */ }
     if (c.stale) refresh($, c).catch(() => {}) // another session or folder: draw now, again with its data
-    const el = $.ui.resolve(e)
+    const el = cleaning($.ui.resolve(e))
     const { Box, Text, Button } = el
     const crowded = c.tabs.reduce((n, m) => n + m.title.length + 2, 0) > TAB_BAR_COLUMNS
     const tabs = c.tabs.map((m, i) =>

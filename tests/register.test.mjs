@@ -847,3 +847,45 @@ test('a pane that a tab made larger gives the size back after a change of the id
   await tabBar(tree).at(-1).onPress(); assert.equal(t.api.log.closes.length, 1); assert.deepEqual(Object.keys(t.api.log.opens.at(-1)).sort(), ['closeOnEscape', 'focus', 'id', 'title'])
   await tabBar(await pane(t))[0].onPress(); assert.equal(t.api.log.closes.length, 1)
 })
+
+// PBq1229b-7: Claude Code 2.1.358 refuses the whole tree, so the pane with its tab bar, when one text of it holds a
+// control character other than tab, line feed and carriage return (seen in the real host for Text, Button, Code, Markdown).
+const refusing = () => {
+  const check = (v) => { if (typeof v === 'string' && /[^\P{Cc}\t\n\r]/u.test(v)) throw new Error('a tree Pane refuses: ' + JSON.stringify(v)) }
+  return Object.fromEntries(Object.entries(el).map(([k, make]) => [k, (p) => { for (const v of [...Object.values(p), ...(p.children || [])]) check(v); return make(p) }]))
+}
+
+test('ui.render: a control character in a file, a command output, a title or a commit does not take the pane away', async () => {
+  const ESC = '\x1b', files = {
+    '/proj/.claude/dock.md': `# a ${ESC}[1;31mred${ESC}[0m\tb\r\n${ESC}]8;;https://x.example${ESC}\\link${ESC}]8;;\x07 \x00\x7f\x9bend`,
+    '/h/.claude/session-dock/config.json': JSON.stringify({ tabs: ['overview', 'card', { id: 'out', title: `T${ESC}[7mx`, command: ['show', 'it'] }] }),
+  }
+  const t = await boot({ files, gitAnswers: { ...GIT, it: `${ESC}[32mok${ESC}[0m 1\n\ttwo\x07`, 'branch --show-current': 'main' } })
+  t.api.$.ui.resolve = refusing
+  await t.fire('session.start', {})
+  await t.fire('command.run', { args: 'card' }, SDOCK)
+  let p = await pane(t)
+  assert.deepEqual(p.children[0].children.map((b) => b.label), ['Overview', 'Card', 'Tx', '↻'])
+  assert.equal(p.children.find((c) => c.key === 'md').text, '# a red\tb\r\nlink end')
+  await t.fire('command.run', { args: 'out' }, SDOCK)
+  p = await pane(t)
+  assert.equal(p.children.find((c) => c.key === 'out').source, 'ok 1\n\ttwo')
+  await t.fire('tool.call', { tool: 'Edit', file_path: `/proj/a${ESC}[2Jb` })
+  await t.fire('command.run', { args: 'overview' }, SDOCK)
+  assert.ok(JSON.stringify(await pane(t)).includes('1 file edited: ab'))
+})
+
+test('ui.render: an error text is cleaned too, functions and other values pass as they are', async () => {
+  const t = await boot({ gitAnswers: GIT })
+  t.api.$.ui.resolve = refusing
+  await t.fire('session.start', {})
+  await t.fire('command.run', { args: 'overview' }, SDOCK)
+  let p = await pane(t)
+  const reset = p.children.find((c) => c.key === 'away-head').children.find((c) => c.key === 'reset')
+  assert.deepEqual([typeof reset.onPress, reset.plain, reset.label], ['function', true, '⟲ Reset'])
+  const { default: overview } = await import('../hooks/modules/overview.js')
+  const real = overview.render
+  overview.render = () => { throw new Error('bad \x1b[31mthing') }
+  try { p = await pane(t) } finally { overview.render = real }
+  assert.equal(p.children.at(-1).children[0], 'overview: Error: bad thing')
+})

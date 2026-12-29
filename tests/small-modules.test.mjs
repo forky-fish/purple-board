@@ -162,8 +162,8 @@ test('ports load: errors, limits and vanished processes', async () => {
   const many = portsCtx((argv) => argv[0] === 'ss' ? { exitCode: 0, stdout: big, stderr: '' } : { stdout: '/r\n' })
   await ports.load(many.ctx)
   assert.equal(many.ctx.live('ports').rows.length, 40)
-  assert.equal(many.calls.length, 1 + 25)
-  assert.equal(many.ctx.live('ports').rows.filter((r) => r.mine).length, 25)
+  assert.equal(many.calls.length, 1 + 50)
+  assert.equal(many.ctx.live('ports').rows.filter((r) => r.mine).length, 40)
 })
 
 test('ports render: error, loading, empty, rows', () => {
@@ -186,4 +186,27 @@ test('ports render: error, loading, empty, rows', () => {
   assert.equal(rows[0].columnGap, 2)
   d.error = 'broken'
   assert.deepEqual(ports.render(ctx, el).map((n) => [n.key, n.children[0], n.dimColor]), [['err', 'broken', true]])
+})
+
+test('ports load: the project\'s own server comes first and marked wherever ss lists it', async () => {
+  for (const count of [30, 45]) { // more rows than were checked before; more than are shown
+    const ss = Array.from({ length: count }, (_, i) => `LISTEN 0 1 0.0.0.0:${1000 + i} 0.0.0.0:* users:(("p",pid=${100 + i},fd=1))`).join('\n')
+    const last = 99 + count
+    const { ctx } = portsCtx((argv) => argv[0] === 'ss' ? { exitCode: 0, stdout: ss, stderr: '' } : { stdout: argv[1] === `/proc/${last}/cwd` ? '/r\n' : '/other\n' })
+    await ports.load(ctx)
+    const { rows } = ctx.live('ports')
+    assert.deepEqual([rows[0].pid, rows[0].mine, rows.filter((r) => r.mine).length, rows.length], [last, true, 1, Math.min(count, 40)])
+    assert.equal(ports.render(ctx, el)[0].children.find((c) => c.key === 'mark').children[0], '●')
+  }
+})
+
+test('ports load: one process is looked up once, and at most 200 are', async () => {
+  const line = (port, pid) => `LISTEN 0 1 0.0.0.0:${port} 0.0.0.0:* users:(("p",pid=${pid},fd=1))`
+  const twin = portsCtx((argv) => argv[0] === 'ss' ? { exitCode: 0, stdout: [line(81, 7), line(82, 7), line(83, 8)].join('\n'), stderr: '' } : { stdout: argv[1] === '/proc/7/cwd' ? '/r\n' : '/x\n' })
+  await ports.load(twin.ctx)
+  assert.equal(twin.calls.length, 1 + 2)
+  assert.deepEqual(twin.ctx.live('ports').rows.map((r) => [r.port, r.mine]), [[81, true], [82, true], [83, false]])
+  const flood = portsCtx((argv) => argv[0] === 'ss' ? { exitCode: 0, stdout: Array.from({ length: 300 }, (_, i) => line(1000 + i, 100 + i)).join('\n'), stderr: '' } : { stdout: '/r\n' })
+  await ports.load(flood.ctx)
+  assert.equal(flood.calls.length, 1 + 200)
 })

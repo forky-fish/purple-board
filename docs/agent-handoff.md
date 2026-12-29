@@ -30,13 +30,12 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-29, noon)
 
 Audit lines: #12-#19 and #22 merged. In review: #20, #21 (PBq1224b-5, -6), #23 (PBq1224b-7), #24 (PBq1228-1, tier sec), #25
-(PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), purple-orchestrator #896 (new row
+(PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), #27 (PBQ2-5), #28 (PBq1224b-9), purple-orchestrator #896 (new row
 PBq1229-2, the plugin's own writes). Before a push check that the branch's PR is still open.
 Gates in heavy-run: `pb-q1229-mut8c` (last automatic mutants of #24; put the result in its text),
-`-gate21` (PBQ2-5, PBq1224b-9), `-gate22` (PBq1229-3, `claude/pbq1229-3` `aa0a647`, built on #26: PR after its merge), `-gate23` (a test for
+`-gate22` (PBq1229-3, `claude/pbq1229-3` `aa0a647`, built on #26: PR after its merge), `-gate23` (a test for
 the note on #21, `claude/pbq1224b-6-test`: PR after the merge of #21). On green open the PRs.
-Built, gate `pb-q1229-gate21`, no PR yet: `claude/pbq2-5` (`c3cf2a8`) and `claude/pbq1224b-9`
-(`bd720aa`). The register knows the three lines as taken by these branches. Then PBq1228-3 (after PBq1228-1). Worktrees:
+Then PBq1228-3 (after PBq1228-1). Worktrees:
 `~/Workspaces/.worktrees/{pbq2-5,pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and

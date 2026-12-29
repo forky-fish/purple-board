@@ -31,17 +31,16 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #47 (PBq1229b-8), #46 (PBq1229b-13), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
+Audit lines: #12-#42 merged (`main` `73392ac`; #38 was checked in Firefox by brain:2). In review: #48 (PBq1229b-9), #43 (PBq1229b-11), #44 (PBq1229b-4), #45 (PBq1229b-1, `/clear`, medium, `main` with #40 taken in at `fc85f09`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n`: 308/308, brain:7's random runs clean, 9 of 10 mutants; the tenth was built wrongly, `b-1p.json` has it right (twice). The last run is `jobb1p.sh` as `pb-q1229b-gate1p`. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.
 A test is unstable: a run with only a comment added fell twice (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE` in the log); then a register line for it.
 `suite4` green: #43, #44, #45 each on `main` `73392ac` (told brain:1).
 Register lines to write (one PR in purple-orchestrator, with the unstable test when it has a name), from the review of #41: N1 the rule test does not notice `mkdirSync` right below `tmpdir()`; N2 `remove` stops at the first error (a read-only folder with content) and leaves the rest; N4 SIGKILL on `mutate.mjs` leaves `sd-mutate-*`.
-- PBq1229b-9 (the card in the page, `claude/pbq1229b-9`, red `3c69def`, on top of -8): `pb-q1229b-gate9` green (303/303, 14/14); its PR (`pb9.md`) only after the merge of #47.
 - purple-orchestrator #955: register lines -15 (test folders) and -16 (a table row with an option is dropped in the terminal view), in review.
-- #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #45 has them at `64353af`; its full run is `pb-q1229b-gate1r1` to `1r4`, result and head to brain:7, then the text of #45 (`pb1.md`).
-- PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, `pb-q1229b-gate15`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16`) are pushed and claimed; PRs after #45, #47 and -9.
+- #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #47 is merged too (`main` `f58c01e`). #45 has all of it at `95e6145`; its full run is `pb-q1229b-gate1r1` to `1r4`, result and head to brain:7, then the text of #45 (`pb1.md`).
+- PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, `pb-q1229b-gate15`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16`) are pushed and claimed; PRs after #45 and #48.
 - purple-orchestrator #957 is merged: lines -17 and -18. PBq1229b-18 (worktree `pbq1229b-18` on -16 with `main`, red `5042fbf`, `pb-q1229b-gate18`) is pushed and claimed; -17 needs #45 first.
 - #46 is merged. Notes for a line (review of #46, no conditions): N1, in text decoded wrongly (UTF-8 read as Latin-1) `printable` drops what is between a `ß` and a later `Ü` of the line (U+009F … U+009C); N2, older: a lone `ESC \` leaves its backslash, and the screen title `ESC k` stays readable.
 Next: -15, -16 after -9, -12 and -17 after -1, -18 after -9.

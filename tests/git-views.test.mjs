@@ -218,7 +218,7 @@ test('branches view: base fallbacks, singular text, width limits, failure', asyn
   c = await load('*\x1fmain\x1f1\x1f\x1f\x1f', 'origin/main', 'main')
   assert.equal(c.live('git').data.branches.rows[0].track, '')
   assert.deepEqual(c.calls.find((x) => x.argv[7] === 'symbolic-ref') !== undefined, true)
-  c = await load('*\x1f' + 'n'.repeat(12) + '|1|||', 'origin/' + 'n'.repeat(12), '')
+  c = await load('*\x1f' + 'n'.repeat(12) + '\x1f1\x1f\x1f\x1f', 'origin/' + 'n'.repeat(12), '')
   assert.equal(git.render(c, el).find((n) => n.key === 'b-0').children[1].children[0], 'n'.repeat(12))
   const many = Array.from({ length: 45 }, (_, i) => ` \x1fb${i}\x1f${i}\x1f\x1f\x1f`).join('\n')
   c = await load(many, null, '')

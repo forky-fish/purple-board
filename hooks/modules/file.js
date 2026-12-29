@@ -16,13 +16,14 @@ const inside = (root, p) => p === root || p.startsWith(root.replace(/\/+$/, '') 
 // `confine`: the tab comes from a project's own config (PB-5), so the file must stay inside the
 // session folder, also through symlinks. Tabs from the global config are not confined.
 export function fileModule({ id, title, file, confine = false }) {
-  const path = (ctx) => (file.startsWith('/') ? file : ctx.root + '/' + file)
+  // A confined tab reads the path that refusal() checks: for the system `link/..` is next to the target of the link.
+  const path = (ctx) => (confine ? resolveIn(ctx.root, file) : file.startsWith('/') ? file : ctx.root + '/' + file)
   // Why the file is not to be read; '' when it may be.
   const OUTSIDE = 'is not a path inside the session folder.', UNCHECKED = 'could not be checked (realpath -e gives no answer).'
   async function refusal(ctx) {
     if (!confine) return ''
     const root = resolveIn(ctx.root, '.')
-    const target = resolveIn(ctx.root, file)
+    const target = path(ctx)
     if (!inside(root, target)) return OUTSIDE
     try { // follow symlinks: a link in the repository may point anywhere
       // Both lookups must succeed: $.process.run resolves for any exit code (and a BSD realpath

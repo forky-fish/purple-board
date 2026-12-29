@@ -46,7 +46,8 @@ test('a burst of changes is drawn once, not once per event', async () => {
     await until('first draw', () => draws() >= 1)
     await sleep(300) // the watcher starts right after the first draw
     const before = draws()
-    for (let i = 1; i <= 10; i++) fs.writeFileSync(card, '# Change ' + i + '\n')
+    // two files in turn: the kernel joins equal events that follow each other
+    for (let i = 1; i <= 10; i++) { fs.writeFileSync(card, '# Change ' + i + '\n'); fs.writeFileSync(card + '.bak', String(i)) }
     await until('the last change', () => /CHANGE 10/.test(out))
     await sleep(500) // time for the draws the other events asked for
     const extra = draws() - before

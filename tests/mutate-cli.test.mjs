@@ -54,3 +54,23 @@ test('every run is signalled once, as a group, and leaves no process behind', (t
   const alive = (pid) => { try { return /^State:\s+[^ZX]/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8')) } catch { return false } }
   assert.deepEqual(pids.filter(alive), [])
 })
+
+// PBq1229-5: tests/survivors.test.mjs fails on every change of a listed line, so it cannot judge a mutant of one.
+test('a mutant of a line in docs/survivors.json is judged by the real tests, not by the test of that list', (t) => {
+  const dir = tmp(t); project(dir)
+  const line = 'export const pick = (n, on = true) => (on ? n ?? 0 : -1)'
+  fs.writeFileSync(path.join(dir, 'b.mjs'), line + '\n')
+  fs.writeFileSync(path.join(dir, 'tests', 'b.test.mjs'), "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport { pick } from '../b.mjs'\ntest('b', () => assert.deepEqual([pick(3), pick(0), pick()], [3, 0, 0]))\n")
+  for (const f of ['survivors.test.mjs', 'helpers.mjs']) fs.copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), f), path.join(dir, 'tests', f)) // our own list test
+  fs.mkdirSync(path.join(dir, 'docs'))
+  fs.writeFileSync(path.join(dir, 'docs', 'survivors.json'), JSON.stringify([{ file: 'b.mjs', line, operator: '?? -> ||', class: 'equivalent', evidence: 'read', reason: 'the same for every number' }]))
+  const r = run(dir, ['b.mjs'])
+  assert.equal(r.status, 0, r.err)
+  assert.match(r.out, /b\.mjs: 2 mutants, 1 killed, 1 survived, 0 timeout, 0 invalid/) // true -> false is caught by b.test.mjs
+  assert.match(r.out, /SURVIVED 1:\d+ \?\? -> \|\| \[equivalent\]/)
+  // the list test does its own work in a normal run: it fails when the line is another one
+  const listTest = () => { const e = { ...process.env }; delete e.NODE_TEST_CONTEXT; return spawnSync(process.execPath, ['--test', 'tests/survivors.test.mjs'], { cwd: dir, env: e }).status }
+  assert.equal(listTest(), 0)
+  fs.writeFileSync(path.join(dir, 'b.mjs'), line.replace('??', '||') + '\n')
+  assert.equal(listTest(), 1)
+})

@@ -87,7 +87,8 @@ if (all.length > limit) { const r = seeded(seed); all = all.map((m) => [r(), m])
 if (only) all = all.filter((m) => only.includes(m.row + 1))
 if (args.includes('--list')) { for (const m of all) console.log(`${m.row + 1}:${m.col + 1} ${operatorOf(m)}  ${lines[m.row].trim().slice(0, 90)}`); process.exit(0) }
 
-const testFiles = readdirSync(join(root, 'tests')).filter((f) => f.endsWith('.test.mjs')).map((f) => `tests/${f}`)
+// The test of docs/survivors.json fails on every change of a listed line: as a judge it would count equivalent mutants as killed.
+const testFiles = readdirSync(join(root, 'tests')).filter((f) => f.endsWith('.test.mjs') && f !== 'survivors.test.mjs').map((f) => `tests/${f}`)
 const env = { ...process.env }
 delete env.NODE_TEST_CONTEXT // set when this tool runs inside a test
 const works = []

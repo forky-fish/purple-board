@@ -808,7 +808,10 @@ test('a start of the new session that hangs does not hold up a hook of the one t
   const real = t.api.$.fs.read; let hung = 0
   t.api.$.fs.read = (p) => (p.includes('/two.json') ? (hung++, new Promise(() => {})) : real(p))
   t.api.state.sessionId = 'two'; void t.fire('turn.start'); await settle(); assert.equal(hung, 1)
-  t.api.state.sessionId = 'sid'; await turn(t, 'goes on'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['goes on'])
+  t.api.state.sessionId = 'sid'
+  let timer; const late = new Promise((r) => { timer = setTimeout(r, 3000, 'waited') })
+  assert.notEqual(await Promise.race([turn(t, 'goes on'), late]), 'waited'); clearTimeout(timer)
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['goes on'])
 })
 
 test('a timer that could not be started is started by the next hook', async () => {

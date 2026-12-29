@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { applyMutant, classify, operatorOf } from './lib/mutate-result.mjs'
+import { remove, startFolder } from '../tests/helpers.mjs'
 
 const args = process.argv.slice(2)
 const target = args.find((a, i) => !a.startsWith('--') && !/^--(limit|seed|lines|jobs|timeout-ms)$/.test(args[i - 1] ?? ''))

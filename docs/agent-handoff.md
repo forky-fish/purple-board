@@ -39,7 +39,6 @@ Before a push check that the branch's PR is still open. Built, PR on a green gat
 - PBq1229-2, `claude/pbq1229-2` (red `ce608df`): `gate33a`, `gate33b` (17 mutants in two halves). Measured in the real host 2.1.358 with a
   throwaway plugin: `$.fs.rename` came with 2.1.333, refuses a link, replaces a read-only file and leaves mode 600; a missing file ends its
   message with "failed: ENOENT"; an unknown call is a TypeError, and a plugin that only names `$.fs.rename` without calling it does not load.
-- `gate29`: the suite of #30 on the present `main` (#28 and #29 are merged); put the result in its text.
 Worktrees: `~/Workspaces/.worktrees/{pbq122*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and

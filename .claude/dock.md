@@ -7,7 +7,7 @@ Merged: #12-#29. In review: #30 (PBq1229-4), #31 (PBq1229-3), purple-orchestrato
 Built, no PR yet: PBq1229-5, PBq1228-3, PBq1229-2.
 
 ## Waiting for
-- heavy-run pb-q1229-gate30, -mut31new, -mut31old (PBq1229-5), -gate32 (PBq1228-3), -gate33a, -gate33b (PBq1229-2), -gate29 (#30)
+- heavy-run pb-q1229-gate30, -mut31new, -mut31old (PBq1229-5), -gate32 (PBq1228-3), -gate33a, -gate33b (PBq1229-2)
 - review of #11, #30, #31, purple-orchestrator #904
 
 ## Next

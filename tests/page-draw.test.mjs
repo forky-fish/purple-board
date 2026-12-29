@@ -38,7 +38,7 @@ function open(tab = 'overview') {
     nodes, writes, alerts, requests,
     text: () => nodes.app.innerHTML,
     list: () => nodes.nl?.innerHTML ?? nodes.app.innerHTML,
-    warning: () => (nodes.off && !nodes.off.hidden ? nodes.off.textContent : ''),
+    warning: () => (nodes.off && !nodes.off.hidden ? nodes.off.textContent || '(an empty box)' : ''),
     poll: async () => { poll(); await settle() },
     later: async () => { const f = later; later = []; f.forEach((x) => x()); await settle() },
     answer: async (url, value, { method, status = 200 } = {}) => { take(url, method).ok({ ok: status < 400, status, json: async () => value }); await settle() },
@@ -69,7 +69,11 @@ test('back in a tab its content is there again, also when nothing has changed', 
   const p = open('artifacts'); const same = art()
   await p.answer('/artifacts', same)
   await p.press({ t: 'overview' }); await p.answer('/state', state()); assert.ok(isOverview(p))
-  await p.press({ t: 'artifacts' }); await p.answer('/artifacts', same); assert.match(p.text(), /Open original/)
+  await p.press({ t: 'artifacts' }); await p.answer('/artifacts', same); assert.match(p.text(), /Open original/); assert.equal(p.nodes.aa.innerHTML, 'just now')
+  const list = notes(['kept', false])
+  await p.press({ t: 'notes' }); await p.answer('/notes', list)
+  await p.press({ t: 'overview' }); await p.answer('/state', state())
+  await p.press({ t: 'notes' }); await p.answer('/notes', list); assert.match(p.nodes.nl.innerHTML, /<span>kept<\/span>/)
 })
 
 test('the chosen tab is marked without building the bar anew', async () => {

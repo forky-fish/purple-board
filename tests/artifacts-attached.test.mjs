@@ -163,3 +163,30 @@ test('a title in a session record from before the filter is shown clean, and a r
   for (const link of links(ctx)) assert.doesNotMatch(link.label, CONTROLS)
   assert.match(links(ctx)[0].href, STRICT)
 })
+
+// PBq1229-4: these characters show the text around them in another order than it is stored.
+const BIDI = ['\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069']
+const name = (ch) => 'U+' + ch.codePointAt(0).toString(16)
+
+test('titles: the nine bidirectional controls go from an attached, a published and an old recorded title', async () => {
+  for (const ch of BIDI) {
+    const dirty = `gpj${ch}exe.png`, want = 'gpjexe.png'
+    assert.deepEqual(await seenOf(tag(A, dirty)), [{ url: A, title: want, how: 'attached' }], 'attached ' + name(ch))
+    const ctx = ctxOf({ files: { '/p/a.html': `<title>${dirty}</title>` } })
+    await publish(ctx, { file_path: '/p/a.html' }, A)
+    await publish(ctx, { file_path: `/p/${dirty}` }, A + '2') // no page title: the file name
+    assert.deepEqual(itemsOf(ctx).map((i) => i.title), [want, want], 'published ' + name(ch))
+    const old = ctxOf()
+    itemsOf(old).push({ url: A, title: dirty, file_path: '/p/old.md', at: Date.now() })
+    old.live('artifacts').seen = [{ url: A + '2', title: dirty, how: 'attached' }]
+    assert.deepEqual(links(old).map((l) => l.label), [want, want], 'old record ' + name(ch))
+  }
+  assert.equal((await seenOf(tag(A, BIDI.join(''))))[0].title, 'artifact') // nothing left: the default
+})
+
+test('titles: right-to-left letters, the two direction marks and the neighbours of the controls stay', async () => {
+  for (const text of ['שלום עולם', 'مرحبا', 'a\u200eb', 'a\u200fb', 'a\u2029b', 'a\u202fb', 'a\u2065b', 'a\u206ab']) {
+    const ctx = await loaded(tag(A, text))
+    assert.deepEqual([ctx.live('artifacts').seen[0].title, links(ctx)[0].label], [text, text], JSON.stringify(text))
+  }
+})

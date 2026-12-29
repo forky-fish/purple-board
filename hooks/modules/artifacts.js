@@ -11,7 +11,8 @@ const URL_RE_ALL = new RegExp(URL_RE.source, 'g')
 const ATTACHED_URL_RE = new RegExp('^(?:' + URL_RE.source + ')$')
 const ATTACHED_RE = /<artifact-attached url="([^"]+)" title="([^"]*)"/g
 const BREAKS = /[\t\n\v\f\r]+/g // a tab or line break inside a title separates two words
-const CONTROL = /[\x00-\x1f\x7f-\x9f]/g // C0, DEL and C1
+// C0, DEL and C1, and the bidirectional controls, which show text in another order than it is stored
+const CONTROL = /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g
 const MAX_ITEMS = 50
 
 // A title as one line of plain text: no control character reaches the pane's link. Used where a title is

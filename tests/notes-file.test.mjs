@@ -5,8 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { BIN, ROOT, freePort, request, tmp } from './helpers.mjs'
+import { BIN, ROOT, request, startServer, tmp } from './helpers.mjs'
 
 const { default: notes, notePath } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js'))
 const el = Object.fromEntries(['Box', 'Text', 'Button', 'Input'].map((k) => [k, (p) => ({ t: k, ...p })]))
@@ -86,11 +85,9 @@ test('the browser view uses the same files: own file first, else the old one, wh
   const folder = path.join(home, 'notes', 'projects')
   const old = path.join(folder, proj.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) + '.md')
   fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(old, '- [ ] from before\n')
-  const port = await freePort()
-  const child = spawn(process.execPath, [BIN, 'serve', proj], { env: { ...process.env, SESSION_DOCK_HOME: home, SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const { child, port } = await startServer(proj, { env: { SESSION_DOCK_HOME: home } })
   const host = { host: '127.0.0.1:' + port }
   try {
-    await new Promise((resolve, reject) => { child.stdout.once('data', resolve); child.once('exit', () => reject(new Error('serve ended'))) })
     const list = async () => JSON.parse((await request(port, 'GET', '/notes', host)).body).project.map((n) => n.text)
     assert.deepEqual(JSON.parse((await request(port, 'GET', '/notes', host)).body).global, [])
     const post = (body) => request(port, 'POST', '/notes', { ...host, 'content-type': 'application/json' }, JSON.stringify(body))

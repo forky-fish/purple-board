@@ -762,3 +762,20 @@ test('a start that fails for the new id leaves the old record alone and is tried
   await turn(t, 'lost'); assert.equal(t.api.fs.get('/h/.claude/session-dock/sessions/sid.json'), old)
   t.api.$.env.get = get; await turn(t, 'two'); assert.equal(recordOf(t.api, 'two').view.session.id, 'two')
 })
+
+test('a view that was read in the old folder does not come back after the move', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start')
+  const real = t.api.$.session.usage; let go
+  t.api.$.session.usage = async () => { await new Promise((r) => { go = r }); return real() }
+  const late = turn(t, 'late'); await settle(); assert.ok(go)
+  t.api.$.session.usage = real; t.api.state.root = '/other'; await turn(t, 'two'); go(); await late
+  const rec = recordOf(t.api, 'sid'); assert.equal(rec.view.session.cwd, '/other'); assert.deepEqual(answers(rec), ['two', 'late'])
+})
+
+test('a pane that a tab made larger gives the size back after a change of the id too', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); const ctx = await contextOf(t)
+  ctx.sized = true; t.api.state.sessionId = 'two'
+  const tree = await pane(t); await settle(); assert.equal(t.api.log.closes.length, 0)
+  await tabBar(tree).at(-1).onPress(); assert.equal(t.api.log.closes.length, 1); assert.deepEqual(Object.keys(t.api.log.opens.at(-1)).sort(), ['closeOnEscape', 'focus', 'id', 'title'])
+  await tabBar(await pane(t))[0].onPress(); assert.equal(t.api.log.closes.length, 1)
+})

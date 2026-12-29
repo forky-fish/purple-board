@@ -1,6 +1,7 @@
 // hooks/register.js: tab building, pruning and the whole hook lifecycle on a fake plugin API (mutation round H1).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './helpers.mjs'
 import { CONFIG_LIST } from '../hooks/lib/util.js'
@@ -654,4 +655,13 @@ test('ctx.data: every id is an own key of the saved state, kept across calls, sa
   const ctx3 = await contextOf(third)
   assert.deepEqual(['nul', 'zero', 'kept'].map((id) => ctx3.data(id, () => ({ made: 'fresh' }))), [{ made: 'fresh' }, { made: 'fresh' }, { made: 'kept' }])
   assert.deepEqual(ctx3.state.modules, { nul: { made: 'fresh' }, zero: { made: 'fresh' }, kept: { made: 'kept' } })
+})
+
+test('PBq1229b-10: README and docs/modules.md name the built-in tabs the dock has, in its order', async () => {
+  const { BUILTIN, buildTabs } = await load()
+  const names = (text) => [...text.matchAll(/[a-z]+/g)].map((m) => m[0]), ids = Object.keys(BUILTIN)
+  const after = (file, start, end) => { const s = fs.readFileSync(path.join(ROOT, file), 'utf8'), i = s.indexOf(start); assert.ok(i >= 0, start); return names(s.slice(i + start.length, s.indexOf(end, i + start.length))) }
+  assert.deepEqual(after('docs/modules.md', 'A string is a built-in module:', '.\n').sort(), [...ids].sort())
+  assert.deepEqual(after('README.md', 'Built-in tab ids:', '.\n').sort(), [...ids].sort())
+  assert.deepEqual(after('docs/modules.md', 'Without any config the tabs are `', '`'), buildTabs(null, null).map((m) => m.id))
 })

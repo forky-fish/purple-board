@@ -93,18 +93,18 @@ test('buildTabs: defaults, order, unknown names, id rules, titles, kinds of tabs
   assert.equal(buildTabs({ tabs: [{ id: 'both', file: 'f', command: ['x'] }] }, null)[0].help.about.startsWith('Renders'), true)
 })
 
-test('pruneRecords: only .json files of kind file older than 30 days (exactly 30 days stays), failures are tolerated', async () => {
+test('pruneRecords: only .json and .tmp files of kind file older than 30 days (exactly 30 days stays), failures are tolerated', async () => {
   const { pruneRecords, KEEP_RECORDS_MS } = await load()
   assert.equal(KEEP_RECORDS_MS, 30 * DAY)
   const removed = []
   const now = 10 * 365 * DAY
   const entries = [
     { name: 'old.json', kind: 'file', mtimeMs: now - 30 * DAY - 1 }, { name: 'edge.json', kind: 'file', mtimeMs: now - 30 * DAY }, { name: 'new.json', kind: 'file', mtimeMs: now },
-    { name: 'old.txt', kind: 'file', mtimeMs: 0 }, { name: 'dir.json', kind: 'dir', mtimeMs: 0 }, { name: 'bad.json', kind: 'file', mtimeMs: 0 },
+    { name: 'old.txt', kind: 'file', mtimeMs: 0 }, { name: 'cut.json.x1.tmp', kind: 'file', mtimeMs: 0 }, { name: 'dir.json', kind: 'dir', mtimeMs: 0 }, { name: 'bad.json', kind: 'file', mtimeMs: 0 },
   ]
   const $ = { fs: { list: async (d) => { assert.equal(d, '/d/sessions'); return entries }, remove: async (p) => { if (p.endsWith('bad.json')) throw new Error('x'); removed.push(p) } } }
   await pruneRecords($, '/d', now)
-  assert.deepEqual(removed, ['/d/sessions/old.json'])
+  assert.deepEqual(removed, ['/d/sessions/old.json', '/d/sessions/cut.json.x1.tmp']) // .tmp: what a write that was killed left
   await pruneRecords({ fs: { list: async () => { throw new Error('no dir') } } }, '/d')
   const t = Date.now(); const real = Date.now
   let seen

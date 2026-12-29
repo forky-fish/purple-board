@@ -177,6 +177,17 @@ export function shortModel(name) {
   return m[1].toLowerCase() + (m[2] ? ' ' + m[2] + (m[3] ? '.' + m[3] : '') : '')
 }
 
+// Why a call of `$.fs` failed, in a word when the host gives one: "… failed: EACCES" -> "EACCES".
+export function fsReason(error) {
+  const text = String(error?.message ?? error)
+  return text.match(/ failed: (\w+)$/)?.[1] ?? text.slice(0, 120)
+}
+
+// Only this error says that there is no file; after any other one its content is unknown.
+export function isMissing(error) {
+  return error?.code === 'ENOENT' || /\bENOENT$/.test(String(error?.message ?? error))
+}
+
 export function basename(path) {
   return String(path || '').replace(/\/+$/, '').split('/').pop() || ''
 }

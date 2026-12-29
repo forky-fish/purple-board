@@ -42,7 +42,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - purple-orchestrator #955: register lines -15 (test folders) and -16 (a table row with an option is dropped in the terminal view), in review.
 - #43, #44 and purple-orchestrator #955 are merged (`main` `ce7a35c`). #45 has them at `64353af`; its full run is `pb-q1229b-gate1r1` to `1r4`, result and head to brain:7, then the text of #45 (`pb1.md`).
 - PBq1229b-15 (worktree `pbq1229b-15`, red `452d547`, change `6185f49`, `pb-q1229b-gate15`) and -16 (worktree `pbq1229b-16` on -9, red `bb86d92`, change `8aac8a9`, `pb-q1229b-gate16`) are committed locally, not pushed. Claim both, then push, after the next register build; open their PRs after #46, #45, #47.
-- purple-orchestrator #957: lines -17 (what #45 leaves open) and -18 (N1 of the review of #44, a Reset for an ended session), in review.
+- purple-orchestrator #957 is merged: lines -17 and -18. PBq1229b-18 (worktree `pbq1229b-18` on -16 with `main`, red `5042fbf`, `pb-q1229b-gate18`) is committed locally, not pushed; -17 needs #45 first.
 Next: -15, -16 after -9, -12 and -17 after -1, -18 after -9.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),

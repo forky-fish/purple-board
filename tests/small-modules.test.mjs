@@ -158,6 +158,7 @@ test('ports load: errors, limits and vanished processes', async () => {
   const gone = portsCtx((argv) => { if (argv[0] === 'ss') return { exitCode: 0, stdout: SS, stderr: '' }; throw new Error('gone') })
   await ports.load(gone.ctx)
   assert.equal(gone.ctx.live('ports').rows.length, 3)
+  assert.ok(gone.ctx.live('ports').rows.every((r) => r.mine === false)) // a process that is gone is not the project's
   const big = Array.from({ length: 50 }, (_, i) => `LISTEN 0 1 0.0.0.0:${1000 + i} 0.0.0.0:* users:(("p",pid=${100 + i},fd=1))`).join('\n')
   const many = portsCtx((argv) => argv[0] === 'ss' ? { exitCode: 0, stdout: big, stderr: '' } : { stdout: '/r\n' })
   await ports.load(many.ctx)

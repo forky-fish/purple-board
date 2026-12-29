@@ -41,7 +41,7 @@ Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - PBq1229b-14 (tests leave nothing in `/tmp`, `claude/pbq1229b-14`, red `41ca097`): `gate14` green (264/264, 11/11); `gate14l` measures what one suite run leaves, then the PR (sev medium).
 - PBq1229b-11 (plan count, `claude/pbq1229b-11`, red `8295ae1`, claimed): `gate11m` green, `gate11` one survivor, test added in `3811b73`: `gate11b`, then the PR.
-- PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a`, `gate13b`, then the PR (low).
+- PBq1229b-13 (rarer terminal sequences, `claude/pbq1229b-13`, red `29ac9ce`, claimed): `gate13a/b` red (a lone U+009B took a letter), narrowed in `4dd631a`: `gate13c`, `gate13d`, then the PR (low).
 - PBq1229b-4 (the chosen session, `claude/pbq1229b-4`, red `c38dd7f`; not claimed yet, the register had not seen the merge of #38): `gate4`. Overlaps with -1 in the timer of `hooks/register.js`: the second one to merge puts `openedAt` into `open()` and the check into `start()`, and two tests of -1 write `{"reset":1}`.
 Next: -8 after -6; -9 after -8; -12 after -1.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

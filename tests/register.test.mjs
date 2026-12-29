@@ -64,7 +64,7 @@ async function boot(opts = {}, options = {}) {
   return { mod, handlers, api, fire }
 }
 const stateOf = (api) => JSON.parse(api.fs.get('/h/.claude/session-dock/sessions/sid.json'))
-const GIT = { 'rev-parse --short HEAD': 'abc1234', 'branch --show-current': 'main', 'status --short --ignore-submodules=dirty': ' M a.js\n?? b.js', 'log --oneline -8': 'abc1234 one', 'rev-list --left-right --count @{upstream}...HEAD': '2\t3' }
+const GIT = { 'rev-parse --short HEAD': 'abc1234', 'branch --show-current': 'main', 'status --porcelain --ignore-submodules=dirty': ' M a.js\n?? b.js', 'log --oneline -8': 'abc1234 one', 'rev-list --left-right --count @{upstream}...HEAD': '2\t3' }
 
 test('buildTabs: defaults, order, unknown names, id rules, titles, kinds of tabs per config', async () => {
   const { buildTabs } = await load()
@@ -196,7 +196,7 @@ test('turn.start and turn.complete: busy flag, digest, saves; subagent events ar
 })
 
 test('loadView: session, usage and git facts, commits since the start head, name from the live session file', async () => {
-  const answers = { ...GIT, 'rev-parse --short HEAD': 'new5678', 'log --oneline -20 old1234..HEAD': 'c2 two\nc1 one' }
+  const answers = { ...GIT, 'rev-parse --short HEAD': 'new5678', 'log --oneline -21 old1234..HEAD': 'c2 two\nc1 one' }
   const t = await boot({
     gitAnswers: answers,
     files: {
@@ -233,7 +233,7 @@ test('git facts: argv, working directory and timeout of every call', async () =>
   // PB-4: every call starts with the safe options (tests/safe-git.test.mjs runs them in a repository that names helpers)
   const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
   assert.ok(git.length >= 6 && git.every((r) => JSON.stringify(r.argv.slice(1, 7)) === JSON.stringify(SAFE)))
-  assert.deepEqual(git.map((r) => r.argv.slice(7).join(' ')).slice(-6), ['branch --show-current', 'rev-parse --short HEAD', CONFIG_LIST.join(' '), 'status --short --ignore-submodules=dirty', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
+  assert.deepEqual(git.map((r) => r.argv.slice(7).join(' ')).slice(-6), ['branch --show-current', 'rev-parse --short HEAD', CONFIG_LIST.join(' '), 'status --porcelain --ignore-submodules=dirty', 'log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD'])
 })
 
 test('tool.call: results pass through, modules see the event, subagents are ignored, saves are throttled', async () => {

@@ -127,6 +127,10 @@ export function plural(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's')
 }
 
+// The commits since the last reset are read up to one more than this, so that a longer list can say so.
+export const MAX_COMMITS = 20
+export const commitCount = (n) => (n > MAX_COMMITS ? MAX_COMMITS + '+ commits' : plural(n, 'commit'))
+
 // A meter row: label, coloured bar, percent.
 export function meter(el, key, label, percent, width = 20) {
   const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))

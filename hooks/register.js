@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus, isMissing } from './lib/util.js'
+import { MAX_COMMITS, SAFE_ENV, SAFE_GIT, filterNote, gitStatus, isMissing } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -226,13 +226,13 @@ async function loadView($) {
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
-  const { out, off } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--short'])
+  const { out, off } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--porcelain']) // not --short: status.branch=true adds a line to that
   const status = (out || '').trim()
   const log = await git($, root, ['log', '--oneline', '-8'])
   const upstream = await git($, root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
   let commits = []
   if (ctx.state.head && head && ctx.state.head !== head) {
-    const range = await git($, root, ['log', '--oneline', '-20', ctx.state.head + '..HEAD'])
+    const range = await git($, root, ['log', '--oneline', '-' + (MAX_COMMITS + 1), ctx.state.head + '..HEAD'])
     if (range) commits = range.split('\n')
   }
   const [behind, ahead] = upstream ? upstream.split(/\s+/).map(Number) : [undefined, undefined]

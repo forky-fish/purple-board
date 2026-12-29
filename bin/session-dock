@@ -305,9 +305,11 @@ const clock = (ms) => { const d = new Date(ms); return String(d.getHours()).padS
 function planLine(record) {
   const items = record.state && record.state.modules && record.state.modules.plan && record.state.modules.plan.items;
   if (!Array.isArray(items) || !items.length) return '';
-  const done = items.filter((i) => i.status === 'completed').length;
+  const gone = record.state.modules.plan.gone || {}; // tasks that are not in the list any more
+  const done = items.filter((i) => i.status === 'completed').length + (gone.done || 0);
+  const all = items.length + (gone.done || 0) + (gone.open || 0);
   const now = items.find((i) => i.status === 'in_progress');
-  return `plan ${done}/${items.length}${now ? ', now: ' + now.activeForm : done === items.length ? ', all done' : ''}`;
+  return `plan ${done}/${all}${now ? ', now: ' + now.activeForm : done === all ? ', all done' : ''}`;
 }
 
 function stateOverview(record, width) {
@@ -336,7 +338,7 @@ function stateOverview(record, width) {
   out.push('', `${S.bold}${S.purple}Since you were away${S.reset} ${S.grey}(session-dock reset)${S.reset}`);
   const files = d.files || [];
   const bullets = [`${d.turns || 0} turns, ${Math.round((d.workMs || 0) / 60000)} min of work`];
-  if (commits.length) bullets.push(`${commits.length} commits${d.pushes ? ', pushed' : ''}`, ...commits.slice(0, 4).map((c) => `  ${S.cyan}${c.slice(0, width - 4)}${S.reset}`));
+  if (commits.length) bullets.push(`${commits.length > 20 ? '20+' : commits.length} commits${d.pushes ? ', pushed' : ''}`, ...commits.slice(0, 4).map((c) => `  ${S.cyan}${c.slice(0, width - 4)}${S.reset}`));
   if (files.length) bullets.push(`${files.length} files edited: ${files.slice(-4).join(', ')}`);
   if (d.tests) bullets.push(`tests run ${d.tests}x`);
   if (d.agents) bullets.push(`${d.agents} subagents`);

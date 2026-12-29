@@ -190,3 +190,25 @@ test('render digest: full day with commits, files, tests, agents and timeline', 
   const shown = many.draw().filter((n) => /^tl\d/.test(n.key)).map((n) => n.children[0].slice(7))
   assert.deepEqual(shown, ['ans4', 'ans5', 'ans6', 'ans7', 'ans8'])
 })
+
+// PBq1229b-2: the envelopes are those of Claude Code 2.1.358, taken from real calls.
+test('event tool: what was denied or failed is not counted; a test run that failed did run', () => {
+  const failed = (code) => ({ result: `Error: Exit code ${code}\nout`, text: `Exit code ${code}\nout`, isError: true })
+  const counts = (e, result) => { const s = make(); s.ev('tool', e, { result }); const a = s.away(); return [a.files.length, a.commands, a.tests, a.pushes, a.agents] }
+  const push = { tool: 'Bash', command: 'npm test && git push' }
+  assert.deepEqual(counts(push, { result: { stdout: '' }, text: '' }), [0, 1, 1, 1, 0])
+  assert.deepEqual(counts(push, failed(1)), [0, 1, 1, 0, 0]) // it ran, but nobody knows how far
+  assert.deepEqual(counts(push, { deny: 'no' }), [0, 0, 0, 0, 0])
+  assert.deepEqual(counts(push, { deny: '' }), [0, 0, 0, 0, 0])
+  assert.deepEqual(counts(push, { result: 'Error: the person said no', text: '', isError: true }), [0, 0, 0, 0, 0])
+  for (const e of [{ tool: 'Edit', file_path: '/r/a' }, { tool: 'Agent' }]) {
+    assert.deepEqual(counts(e, { deny: 'no' }), [0, 0, 0, 0, 0], e.tool)
+    assert.deepEqual(counts(e, { result: 'Error: File does not exist.', text: '', isError: true }), [0, 0, 0, 0, 0], e.tool)
+  }
+})
+
+test('render digest: more commits than were read say so', () => {
+  const line = (n) => make({ view: { commits: Array(n).fill('c') } }).draw().find((x) => x.key === 'b1').children[0]
+  assert.equal(line(20), '• 20 commits')
+  assert.equal(line(21), '• 20+ commits')
+})

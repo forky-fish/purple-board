@@ -17,7 +17,8 @@ export default {
 ```
 
 - `event(ctx, ev)` is called for each thing that happens in the session, whether or not the tab
-  is shown. `ev` is `{ type: 'tool', e, result }` (a finished tool call), `{ type: 'turn', e }`
+  is shown. `ev` is `{ type: 'tool', e, result }` (a finished tool call; `result` is
+  the host's envelope, `{ result, text, isError? }` or `{ deny }` when the call did not run), `{ type: 'turn', e }`
   (a finished turn) or `{ type: 'reset' }`. Use it to record facts.
 - `load(ctx)` is async and runs on refresh (pane open, tab switch, timer, reload key) only
   while the module's tab is the active one. Use it to read files or run commands.
@@ -35,7 +36,7 @@ export default {
 | `ctx.live(id)` | volatile object, refilled by `load()` |
 | `ctx.view` | shared live facts: `session`, `usage`, `git`, `commits` |
 | `ctx.state` | the whole saved state (`since`, `head`, `modules`) |
-| `ctx.readFile`, `writeFile`, `exists`, `list`, `run(argv, timeoutMs, cwd, env)`, `agents()` | I/O (files, a command, by default in the project root; `cwd` and `env` optional, `env` is set over the session's environment; the session's agent list). Ask for `git status` only through `gitStatus` in `hooks/lib/util.js`: it switches off the filters of the repository's own config |
+| `ctx.readFile`, `writeFile`, `exists`, `list`, `run(argv, timeoutMs, cwd, env)`, `agents()` | I/O (files, a command, by default in the project root; `cwd` and `env` optional, `env` is set over the session's environment; the session's agent list). Ask for `git status` only through `gitStatus` in `hooks/lib/util.js`: it switches off the filters of the repository's own config. Changes inside a submodule are not shown, only that it stands at another commit. `ctx.view.git.dirty` is `null` when the status was not read, and `ctx.view.git` is empty without a repository |
 | `ctx.gitConfigCount()` | `GIT_CONFIG_COUNT` of the session, for `gitStatus` |
 | `ctx.reset()`, `ctx.invalidate()`, `ctx.refresh()` | start a new window, redraw, reload the active tab |
 | `ctx.resize({ columns, rows })` | ask for a pane size (columns when docked, rows when inline; `{}` = default); set `ctx.sized = true` and the core gives the size back on the next tab switch. The person's own resizing wins. |

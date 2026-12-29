@@ -5,7 +5,7 @@ const MAX_LOOKUPS = 200 // processes asked for their folder; a bound for a machi
 
 // "LISTEN 0 4096 127.0.0.1:7777 0.0.0.0:* users:(("node",pid=1234,fd=20))" -> rows
 export function parseSs(text) {
-  const seen = new Set()
+  const seen = new Map() // a process can hold a port on several addresses: one row, local only when all of them are
   const rows = []
   for (const line of String(text).split('\n')) {
     const f = line.trim().split(/\s+/)
@@ -14,9 +14,12 @@ export function parseSs(text) {
     const m = line.match(/\("([^"]*)",pid=(\d+)/) // only processes of this user carry details
     if (!port || !m) continue
     const key = port + ':' + m[2]
-    if (seen.has(key)) continue
-    seen.add(key)
-    rows.push({ port, name: m[1], pid: Number(m[2]), local: /^(127\.|\[::1\]|localhost)/.test(f[3]) })
+    const local = /^(127\.|\[::1\]|\[::ffff:127\.|localhost)/.test(f[3])
+    const known = seen.get(key)
+    if (known) { known.local &&= local; continue }
+    const row = { port, name: m[1], pid: Number(m[2]), local }
+    seen.set(key, row)
+    rows.push(row)
   }
   return rows
 }

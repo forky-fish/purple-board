@@ -523,7 +523,7 @@ test('the core hands the Git tab its environment: a status asked through ctx car
     GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
     GIT_CONFIG_COUNT: '5', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1',
   }
-  const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--short'))
+  const tab = asked.filter(([args]) => args.includes('--porcelain=v1')), core = asked.filter(([args]) => args.includes('--porcelain'))
   assert.ok(tab.length && core.length, JSON.stringify(asked.map(([args]) => args)))
   for (const [args, o] of [...tab, ...core]) assert.deepEqual([o.cwd, o.env], ['/r', entries], args.join(' '))
 })
@@ -629,7 +629,7 @@ function terminalView(f) {
   return { ran: f.ran(), text: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
 }
 const LAZY_CASES = [ // what is missing, the Git tab's view, calls that would start the program there
-  ['HEAD^{tree}', 'status', ['status --short --ignore-submodules=dirty', 'status --porcelain=v1 -b --ignore-submodules=dirty']],
+  ['HEAD^{tree}', 'status', ['status --porcelain --ignore-submodules=dirty', 'status --porcelain=v1 -b --ignore-submodules=dirty']],
   ['HEAD', 'graph', ['log --oneline -8', 'rev-list --left-right --count @{upstream}...HEAD', 'log --graph --all --decorate --oneline --color=never -n 60']],
 ]
 
@@ -683,6 +683,20 @@ test('a real partial clone still shows its changed file in every view', async ()
   const f = { repo, env: { ...env }, ran: () => false }
   const { record } = await wholePlugin(f, 'status')
   assert.deepEqual([record.view.git.dirty, record.view.git.status, record.view.git.log.split('\n').length], [1, 'M a.txt', 2])
+  assert.match(terminalView(f).text, /uncommitted: 1\n/)
+  fs.rmSync(base, { recursive: true, force: true })
+})
+
+test('status.branch=true in the config: the branch line is not counted as an uncommitted file', async () => {
+  const base = tmp('sdock-branch-'), repo = path.join(base, 'repo')
+  const g = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', repo, ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  fs.mkdirSync(repo); g('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n'); g('add', '-A'); g('commit', '-q', '-m', 'one'); g('config', 'status.branch', 'true')
+  assert.equal(g('status', '--short'), '## main\n') // the setting works in this git
+  const f = { repo, env: { ...env }, ran: () => false }
+  const { record } = await wholePlugin(f, 'status')
+  assert.deepEqual([record.view.git.branch, record.view.git.dirty, record.view.git.status], ['main', 0, ''])
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'two\n')
+  assert.equal((await wholePlugin(f, 'status')).record.view.git.dirty, 1)
   assert.match(terminalView(f).text, /uncommitted: 1\n/)
   fs.rmSync(base, { recursive: true, force: true })
 })

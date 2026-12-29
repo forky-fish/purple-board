@@ -30,16 +30,18 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#30, #33-#36 merged (`main` `c22c9b6`). In review: #31 (PBq1229-3), #32 (PBq1229-2, medium), #37 (PBq1229b-7),
+Audit lines: #12-#36 merged (`main` `b3fdad3`). In review: #37 (PBq1229b-7),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 - PBq1229b-3 (`claude/pbq1229b-3`, red `8c355b5`): `gate3c`, `gate3e`. `gate3` was red for three surviving mutants, tests added; its suite was green.
 - PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6d`, `gate6e`, `gate6n`, `gate6o` (mutate.mjs on the changed
-  lines: judge survivors, add tests or ledger entries). Stacked on -3 and #32: PR after their merges, take main in and run the suite again.
+  lines: judge survivors, add tests or ledger entries). Stacked on -3: PR after its merge, take main in and run the suite again.
 A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
 Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
-#32 (`e47131b`) and #37 (`ae41e94`) have main `c22c9b6` in them; the suite of #31, #32, #37 on it is `suite1`: note the result in the PRs. They still
-change the same import line in `hooks/register.js`: #32 goes first, then #37 takes main in (`mergemain.py`) and runs the suite again (`suite.sh <branch...>`).
-Then -1 (`/clear`), first of all as soon as #32 is merged; -4 after -3; -8 after -6; -9 after -8; -10 after #32.
+#37 (PBq1229b-7) has main `b3fdad3` in it (`778c3fd`, its reviewer knows); its suite is `suite2`: note the result in the PR.
+- PBq1229b-1 (`/clear`; `claude/pbq1229b-1`, red `1d9894e`): `gate1a`, `gate1b`. Not claimed yet: the register had not seen the merge of #32, run
+  `next.sh --claim PBq1229b-1` again. It touches the lines of #37 in `ui.render`: whoever merges later takes main in and runs the suite again.
+Reviewer's notes N1-N3 on #32 (tests for replacing a file through a link): `~/Workspaces/.heavy-logs/pb3132-p23/part32.md`, still to become a register line.
+Next: -4 after -3; -8 after -6; -9 after -8; -10 and PBq1229-6 are free now.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

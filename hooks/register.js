@@ -131,7 +131,8 @@ async function open($, sessionId, root, last) {
       if (!liveData.has(id)) liveData.set(id, {})
       return liveData.get(id)
     },
-    dropLive: () => liveData.clear(),
+    dropLive() { for (const [id, d] of liveData) if (!d.adding) liveData.delete(id) }, // a note being typed stays
+    heads: new Map(), // by folder: where the commits of this session began, for the way back
   }
   await enter($, c, root)
   return c
@@ -139,15 +140,19 @@ async function open($, sessionId, root, last) {
 
 // The folder of a session: at its start, and again when it moves (/cd, a worktree). The digest stays.
 async function enter($, c, root) {
-  const head = c.state.head || (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''
   const tabs = buildTabs(await readJson($, c.dir + '/config.json'), await readJson($, root + '/.claude/dock.json'))
+  let head = c.state.head
+  if (head && c.root) { // a worktree of the same repository knows the commit, another repository does not
+    c.heads.set(c.root, head)
+    head = c.heads.get(root) || ((await git($, root, ['rev-parse', '--verify', '--quiet', head + '^{commit}'])) ? head : '')
+  }
+  head ||= (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''
   c.dropLive()
   c.state.head = head
   Object.assign(c, { root, tabs, tab: tabs.some((m) => m.id === c.tab) ? c.tab : tabs[0].id })
 }
 
 async function start($) {
-  started = true
   try {
     await $.command.register({ name: COMMAND, description: 'Session dock: overview, digest since reset, more tabs', immediate: true })
   } catch { /* already registered in this load */ }
@@ -165,6 +170,7 @@ async function start($) {
       if (await isOpen($)) await refresh($, c)
     } catch { /* next tick */ }
   })
+  started = true
 }
 
 async function isReadOnly($, path) {
@@ -212,12 +218,13 @@ function io($, c) {
     messages: () => $.session.messages(),
     run: (argv, timeoutMs = 15000, cwd = c.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env: { ...env, ...SAFE_ENV } }), // env: set over the session's own
     gitConfigCount: () => $.env.get('GIT_CONFIG_COUNT'),
-    reset: () => reset($, c),
+    reset: async () => reset($, await present($, c)),
     invalidate: () => $.ui.invalidate('ui.render'),
-    refresh: () => refresh($, c),
+    refresh: async () => refresh($, await present($, c)),
     // Ask for a pane size (columns when docked, rows when inline); {} goes back to the default.
     // Opening an open pane only retitles it, so the pane is closed and opened again.
     resize: async (size) => {
+      (await present($, c)).sized = c.sized // the session shown now has to give the size back
       await $.ui.close({ id: PANE })
       return $.ui.open({ id: PANE, title: 'Dock', focus: true, closeOnEscape: true, ...size })
     },
@@ -226,11 +233,17 @@ function io($, c) {
 
 // Every hook calls this first and works on what it gives. After a hot reload session.start does not run again, and
 // after /clear or a resume inside the process neither: the process goes on under a new session id (PBq1229b-1).
-function ensure($) {
+async function ensure($) {
+  const sessionId = await $.session.id()
+  const root = await $.session.root()
+  if (started && ctx.sessionId === sessionId && ctx.root === root) return Object.assign(ctx, io($, ctx)) // nothing new: no waiting
   const mine = line.then(() => follow($))
   line = mine.catch(() => {})
   return mine
 }
+
+// For a button: its drawing may be from before the change.
+const present = ($, c) => ensure($).catch(() => c)
 
 async function follow($) {
   const sessionId = await $.session.id()
@@ -240,7 +253,6 @@ async function follow($) {
     const next = await open($, sessionId, root, last)
     if (last) {
       await save($, last, true)
-      last.left = true // what is still under way for it is not saved any more: it would read facts of the new session
       next.stale = true
     }
     ctx = next
@@ -270,7 +282,8 @@ async function loadView($, c) {
   const [behind, ahead] = upstream ? upstream.split(/\s+/).map(Number) : [undefined, undefined]
   const previous = c.view.session
   const info = await readJson($, (await $.env.get('HOME')) + '/.claude/sessions/' + (await sessionFile($, c)))
-  if (c.root !== root) return // moved meanwhile: the next refresh reads the new folder
+  // moved, or another session, meanwhile: these are not its facts. The next refresh reads them anew.
+  if (c.root !== root || await $.session.id() !== c.sessionId) return
   c.view = {
     session: {
       id: c.sessionId, name: info?.name ?? previous.name, model: await $.session.model(), cwd: root,
@@ -301,7 +314,7 @@ async function sessionFile($, c) {
 }
 
 async function save($, c, force) {
-  if (c.left) return
+  if (ctx !== c && ctx?.sessionId === c.sessionId) return // late work for a record that was opened again meanwhile
   const now = Date.now()
   if (!force && now - c.lastSaved < SAVE_EVERY_MS) return
   c.lastSaved = now
@@ -320,6 +333,7 @@ async function dispatch(c, ev) {
 
 async function reset($, c) {
   c.state.since = Date.now()
+  c.heads.clear()
   c.state.head = (await git($, c.root, ['rev-parse', '--short', 'HEAD'])) || ''
   await dispatch(c, { type: 'reset' })
   await refresh($, c)
@@ -413,9 +427,10 @@ export function register(on, userOptions) {
       Button({
         key: 'tab-' + m.id, label: crowded && c.tab !== m.id && m.short ? m.short : m.title, hotkey: m.id === 'help' ? 'h' : i < 9 ? String(i + 1) : undefined, plain: true, dimColor: c.tab !== m.id,
         onPress: async () => {
-          c.tab = m.id
-          await refresh($, c)
-          if (c.sized) { c.sized = false; await c.resize({}) } // a tab that resized the pane gives the size back
+          const now = await present($, c)
+          if (now.tabs.some((x) => x.id === m.id)) now.tab = m.id
+          await refresh($, now)
+          if (now.sized) { now.sized = false; await now.resize({}) } // a tab that resized the pane gives the size back
         },
       }))
     const active = c.tabs.find((m) => m.id === c.tab) || c.tabs[0]
@@ -428,7 +443,7 @@ export function register(on, userOptions) {
     return Box({
       flexDirection: 'column',
       children: [
-        Box({ key: 'tabs', flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: [...tabs, Button({ key: 'reload', label: '↻', hotkey: 'r', plain: true, dimColor: true, onPress: () => refresh($, c) })] }),
+        Box({ key: 'tabs', flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: [...tabs, Button({ key: 'reload', label: '↻', hotkey: 'r', plain: true, dimColor: true, onPress: c.refresh })] }),
         Text({ key: 'gap', children: [' '] }),
         ...body,
       ],

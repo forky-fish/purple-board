@@ -185,3 +185,32 @@ test('serve: a body of exactly 20000 characters is still read; the page is serve
   assert.equal((await s.parse('/notes')).project.length, 1)
   s.stop()
 })
+
+// PBQ2-2: a server that cannot listen says so in one line instead of an uncaught error with a stack.
+async function failing(port) {
+  const child = spawn(process.execPath, [BIN, 'serve', ROOT], { env: { ...process.env, SESSION_DOCK_HOME: '/nonexistent', SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  servers.push(child)
+  let out = '', err = ''
+  child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { err += d })
+  const code = await new Promise((resolve) => child.once('close', resolve))
+  return { code, out, err }
+}
+
+test('serve: a taken port ends with one line and exit 1, and the first server keeps running', async () => {
+  const s = await start()
+  assert.deepEqual(await failing(s.port), { code: 1, out: '', err: `session-dock: port ${s.port} is in use; set SESSION_DOCK_PORT\n` })
+  assert.equal((await s.get('/state')).status, 200)
+  s.stop()
+})
+
+test('serve: another listen error is named, not called a taken port', async () => {
+  // a preload script makes listen fail with EACCES, as a port below 1024 does for a user
+  const dir = tmp('sdock-listen-'), hook = path.join(dir, 'hook.cjs')
+  fs.writeFileSync(hook, "require('net').Server.prototype.listen = function () { process.nextTick(() => this.emit('error', Object.assign(new Error('listen EACCES: permission denied 127.0.0.1:80'), { code: 'EACCES' }))); return this }\n")
+  const before = process.env.NODE_OPTIONS
+  process.env.NODE_OPTIONS = `--require ${hook}`
+  let r
+  try { r = failing(80) } finally { if (before === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = before }
+  assert.deepEqual(await r, { code: 1, out: '', err: 'session-dock: listen EACCES: permission denied 127.0.0.1:80\n' })
+  fs.rmSync(dir, { recursive: true, force: true })
+})

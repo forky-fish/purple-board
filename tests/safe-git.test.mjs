@@ -687,6 +687,20 @@ test('a real partial clone still shows its changed file in every view', async ()
   fs.rmSync(base, { recursive: true, force: true })
 })
 
+test('status.branch=true in the config: the branch line is not counted as an uncommitted file', async () => {
+  const base = tmp('sdock-branch-'), repo = path.join(base, 'repo')
+  const g = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', repo, ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  fs.mkdirSync(repo); g('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n'); g('add', '-A'); g('commit', '-q', '-m', 'one'); g('config', 'status.branch', 'true')
+  assert.equal(g('status', '--short'), '## main\n') // the setting works in this git
+  const f = { repo, env: { ...env }, ran: () => false }
+  const { record } = await wholePlugin(f, 'status')
+  assert.deepEqual([record.view.git.branch, record.view.git.dirty, record.view.git.status], ['main', 0, ''])
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'two\n')
+  assert.equal((await wholePlugin(f, 'status')).record.view.git.dirty, 1)
+  assert.match(terminalView(f).text, /uncommitted: 1\n/)
+  fs.rmSync(base, { recursive: true, force: true })
+})
+
 test('a partial clone whose status needs a missing object: every view says "not read", none says "no repository" or "clean"', async () => {
   const base = tmp('sdock-clone-'), from = path.join(base, 'from'), repo = path.join(base, 'repo')
   const g = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }

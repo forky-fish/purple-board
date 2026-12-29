@@ -30,13 +30,12 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#23 merged. In review: #24 (PBq1228-1, tier sec), #25
-(PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), #27 (PBQ2-5), #28 (PBq1224b-9), #29 (test after #21), purple-orchestrator #904 (new row
+Audit lines: #12-#23 and #27 merged. In review: #24 (PBq1228-1, tier sec), #25
+(PBq1228-2, tier sec, base is the branch of #24), #26 (PBq1229-1, medium), #28 (PBq1224b-9), #29 (test after #21), #30 (PBq1229-4), purple-orchestrator #904 (new row
 PBq1229-5, `mutate.mjs` and listed lines: build it only after #24 to #28). Before a push check that the branch's PR is still open.
 Built, no PR yet: PBq1229-3 (`claude/pbq1229-3` `fa86052`, on top of #26: PR after its merge, gate `pb-q1229-gate26`; `-gate22r` green,
-60 of 60 repeats; `-gate22` and `-gate24` red because a failing helper test hung, fixed since) and PBq1229-4 (`claude/pbq1229-4` `9e6cafd`,
-gate `pb-q1229-gate25`: PR on green). Then PBq1228-3 (after PBq1228-1), PBq1229-2 (after PBq1229-1). Worktrees:
-`~/Workspaces/.worktrees/{pbq2-5,pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
+60 of 60 repeats; `-gate22` and `-gate24` red because a failing helper test hung, fixed since). Then PBq1228-3 (after PBq1228-1), PBq1229-2 (after PBq1229-1). Worktrees:
+`~/Workspaces/.worktrees/{pbq1229-1,pbq1228-*,pbq1224b-*,pb-orch-row}`, remove after the merge.
 PBq1228-1 was rebuilt after two second readings. The first version missed raw-byte filter names and `lfs.extension.*`, and its status wrote the
 index with the filter off; the second missed a NUL byte in a section name and a line break in a value (git-lfs reads the config by line), and
 called a failed status "Not a git repository". The third version (`febb411`) has had no second reading. Known limit: a global filter other than git-lfs that takes a program from the repository's config is not covered.

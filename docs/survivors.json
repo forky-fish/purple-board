@@ -4,7 +4,7 @@
     "line": "const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))",
     "operator": "?? -> ||",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "0, '' and undefined give 0 either way; only NaN differs, and a NaN percent would render 'NaN%' in the unmutated code, which no test should pin."
   },
   {
@@ -12,7 +12,7 @@
     "line": "const names = ownFilters(await ask(CONFIG_LIST) ?? '')",
     "operator": "?? -> ||",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "ask gives a string or null: null becomes '' either way, and '' stays ''."
   },
   {
@@ -20,7 +20,7 @@
     "line": "if (names.length && !areOff(await ask(CONFIG_LIST, env) ?? '', names)) return { out: null, off: [], unread: true }",
     "operator": "?? -> ||",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "ask gives a string or null: null becomes '' either way, and '' stays ''."
   },
   {
@@ -28,7 +28,7 @@
     "line": "try { if (Date.now() - fs.statSync(path.join(base, n)).mtimeMs > maxAgeMs) continue; } catch { continue; }",
     "operator": "> -> >=",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "Differs only when a file is exactly maxAgeMs old to the millisecond (and never for Infinity); the clock moves between the write and the read."
   },
   {
@@ -36,7 +36,7 @@
     "line": "const n = Math.max(0, Math.min(100, Math.round(p ?? 0)));",
     "operator": "?? -> ||",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "0, '' and undefined give 0 either way; only NaN differs, and a record read with JSON.parse cannot hold NaN."
   },
   {
@@ -44,7 +44,7 @@
     "line": "const stale = Date.now() - record.updatedAt > 10 * 60 * 1000;",
     "operator": "> -> >=",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "Differs only at exactly 600000 ms to the millisecond; the clock moves between writing the record and rendering it."
   },
   {
@@ -52,7 +52,7 @@
     "line": "try { fs.watch(path.dirname(file), { persistent: true }, () => { clearTimeout(pending); pending = setTimeout(draw, 100); }); } catch { /* polling below */ }",
     "operator": "true -> false",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "The setInterval below keeps the process alive either way; `persistent` only decides whether the watcher alone would."
   },
   {
@@ -60,7 +60,7 @@
     "line": "fs.mkdirSync(path.dirname(file), { recursive: true });",
     "operator": "true -> false",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "In resetWindow the folder is <session-dock home>/cmd, one level below a home that already exists because the record was read from it (the `init` copy of this line is killed by a test with nested folders)."
   },
   {
@@ -68,7 +68,7 @@
     "line": "if (!text) return false;",
     "operator": "false -> true",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "The return value of changeNotes is never read by its only caller, which answers with the notes either way."
   },
   {
@@ -76,7 +76,7 @@
     "line": "} else return false;",
     "operator": "false -> true",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "The return value of changeNotes is never read by its only caller."
   },
   {
@@ -84,7 +84,7 @@
     "line": "return true;",
     "operator": "true -> false",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "The return value of changeNotes is never read by its only caller."
   },
   {
@@ -92,7 +92,7 @@
     "line": "if (Date.now() - r.updatedAt > 24 * 3600 * 1000) continue;",
     "operator": "> -> >=",
     "class": "equivalent",
-    "evidence": "measured",
+    "evidence": "read",
     "reason": "Differs only at exactly 86400000 ms to the millisecond."
   }
 ]

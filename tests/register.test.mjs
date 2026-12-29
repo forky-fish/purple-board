@@ -809,15 +809,24 @@ test('to another session and back while its start is still under way: the answer
   await turn(t, 'after'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'while two starts', 'after'])
 })
 
-test('two saves that overtake each other around a change of the session: the later answer stays', async () => {
-  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+test('saves that overtake each other around a change of the session: the later answer stays', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
   const write = t.api.$.fs.write, held = []
   t.api.$.fs.write = (p, text) => (p.includes('/sid.json') ? new Promise((r) => held.push(() => r(write(p, text)))) : write(p, text))
-  const answer = turn(t, 'two'); await settle(); assert.equal(held.length, 1)
-  t.api.state.sessionId = 'two'; const other = t.fire('turn.start'); await settle(); assert.equal(held.length, 2)
-  const early = JSON.parse(t.api.fs.get('/h/.claude/session-dock/sessions/sid.json')); held[1](); held[0](); await Promise.all([answer, other])
-  t.api.$.fs.write = write; t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(early)) // the older text came last
+  const under = [t.api.log.timers[0].fn()]; await settle(); under.push(turn(t, 'two')); await settle()
+  t.api.state.sessionId = 'two'; under.push(t.fire('turn.start')); await settle(); assert.equal(held.length, 3) // timer, answer, change
+  held.reverse().forEach((go) => go()); await Promise.all(under); t.api.$.fs.write = write
+  assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one']) // the oldest text came last
   t.api.state.sessionId = 'sid'; await turn(t, 'three'); assert.deepEqual(answers(recordOf(t.api, 'sid')), ['one', 'two', 'three'])
+})
+
+test('back in a session: the tab and the size of the pane as it is now, and no turn under way', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await t.fire('turn.start')
+  t.api.state.sessionId = 'two'; await t.fire('command.run', { args: 'git' }, { command: 'sdock' }); assert.equal(shown(await pane(t)), 'git')
+  await t.fire('command.run', { args: 'overview' }, { command: 'sdock' }); (await anyContext(t)).sized = true; await t.fire('command.run', { args: 'plan' }, { command: 'sdock' })
+  t.api.state.sessionId = 'sid'; const tree = await pane(t); assert.equal(shown(tree), 'plan'); await settle()
+  assert.equal(recordOf(t.api, 'sid').view.session.busy, false)
+  const closes = t.api.log.closes.length; await tabBar(tree).find((b) => b.key === 'tab-git').onPress(); assert.equal(t.api.log.closes.length, closes + 1)
 })
 
 test('back in a session that another process went on with: its record counts, late work of before does not', async () => {

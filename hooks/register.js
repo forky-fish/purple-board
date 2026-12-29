@@ -51,6 +51,7 @@ async function git($, root, args) {
   }
 }
 let ctx = null // the session the dock follows; a new one after /clear or a resume inside the process
+const known = new Map() // the sessions this process has followed, by id
 let started = false // command and timer, once per load of this module (a hot reload starts over)
 let line = Promise.resolve() // the calls of ensure(), one after the other
 
@@ -110,6 +111,14 @@ async function open($, sessionId, root, last) {
   const dir = (await $.env.get('HOME')) + '/.claude/session-dock'
   if (!last) await pruneRecords($, dir)
   const saved = await readJson($, dir + '/sessions/' + sessionId + '.json')
+  // Back in a session of before: it goes on where it was, with work that is still under way. Its record counts when
+  // another process has written it since (the same session resumed in a second terminal).
+  const kept = known.get(sessionId)
+  if (kept && !(saved?.updatedAt > kept.lastSaved)) {
+    Object.assign(kept, { tab: last?.tab, sized: last?.sized, busy: false, openedAt: Date.now() })
+    await enter($, kept, root)
+    return kept
+  }
   const state = saved?.v === 2 && saved.state ? saved.state : { since: Date.now(), head: '', modules: {} }
   const liveData = new Map() // by module id: a Map has no inherited keys
   const c = {
@@ -135,6 +144,7 @@ async function open($, sessionId, root, last) {
     dropLive() { for (const [id, d] of liveData) if (!d.adding) liveData.delete(id) }, // a note being typed stays
     heads: new Map(), // by folder: where the commits of this session began, for the way back
   }
+  known.set(sessionId, c)
   await enter($, c, root)
   return c
 }
@@ -283,12 +293,13 @@ async function loadView($, c) {
   const [behind, ahead] = upstream ? upstream.split(/\s+/).map(Number) : [undefined, undefined]
   const previous = c.view.session
   const info = await readJson($, (await $.env.get('HOME')) + '/.claude/sessions/' + (await sessionFile($, c)))
-  // moved, or another session, meanwhile: these are not its facts. The next refresh reads them anew.
+  const model = await $.session.model(), turns = await $.session.turns()
+  // moved, or another session, meanwhile (nothing is awaited after this): these are not its facts. The next refresh reads them anew.
   if (c.root !== root || await $.session.id() !== c.sessionId) return
   c.view = {
     session: {
-      id: c.sessionId, name: info?.name ?? previous.name, model: await $.session.model(), cwd: root,
-      startedAt: usage.startedAt, turns: await $.session.turns(), busy: c.busy,
+      id: c.sessionId, name: info?.name ?? previous.name, model, cwd: root,
+      startedAt: usage.startedAt, turns, busy: c.busy,
     },
     usage: {
       contextPercent: usage.context.percent, contextTokens: usage.context.tokens, contextWindow: usage.context.window,

@@ -79,7 +79,7 @@ test('Git tab (hooks/modules/git.js): status, graph and branches run no helper',
   const ctx = {
     root: f.repo, state: {},
     data: (id, make) => (store[id] ||= make()), live: (id) => (live[id] ||= {}),
-    readFile: async (p) => fs.readFileSync(p, 'utf8'),
+    readFile: async (p) => fs.readFileSync(p, 'utf8'), gitConfigCount: async () => undefined,
     run: async (argv, _t, cwd = f.repo) => {
       calls.push(argv)
       const r = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8' })

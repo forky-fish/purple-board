@@ -10,7 +10,7 @@ const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({
 function make({ top = null, find = '', files = {}, root = '/r', status = '## main' } = {}) {
   const calls = [], live = {}, store = {}
   const ctx = {
-    root, calls, invalidated: 0, refreshed: 0, resized: [], sized: false,
+    root, calls, gitConfigCount: async () => undefined, invalidated: 0, refreshed: 0, resized: [], sized: false,
     data: (id, fresh) => (store[id] ??= fresh()), live: (id) => (live[id] ??= {}),
     invalidate: () => { ctx.invalidated++ }, refresh: async () => { ctx.refreshed++; await git.load(ctx) }, resize: async (s) => { ctx.resized.push(s) },
     readFile: async (p) => { if (!(p in files)) throw new Error('ENOENT'); return files[p] },

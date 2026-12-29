@@ -1,7 +1,7 @@
 // Overview: who and where this session is, how full its context and limits are,
 // and the "since you were away" digest with its reset button.
 import { planSummary } from './plan.js'
-import { ALARM, ago, clock, firstLine, heading, limitLabel, meter, plural, sparkline, spacer } from '../lib/util.js'
+import { ALARM, ago, clock, firstLine, heading, limitLabel, meter, plural, sparkline, spacer, filterNote } from '../lib/util.js'
 
 const HISTORY_MAX = 40
 const MAX_FILES = 200
@@ -62,7 +62,8 @@ export default {
     }))
     if (g.branch !== undefined && g.branch !== null) {
       const sync = g.ahead || g.behind ? ' ↑' + (g.ahead || 0) + ' ↓' + (g.behind || 0) : ''
-      out.push(el.Text({ key: 'branch', children: ['⎇ ' + (g.branch || 'detached') + sync + ' · ' + (g.dirty ? g.dirty + ' uncommitted' : 'clean')] }))
+      out.push(el.Text({ key: 'branch', children: ['⎇ ' + (g.branch || 'detached') + sync + ' · ' + (g.dirty ? g.dirty + ' uncommitted' : g.dirty === null ? 'status not read' : 'clean')] }))
+      if (g.filtersOff) out.push(el.Text({ key: 'filters', color: 'yellow', children: [filterNote(g.filtersOff)] }))
     } else {
       out.push(el.Text({ key: 'branch', dimColor: true, children: ['no git repository'] }))
     }

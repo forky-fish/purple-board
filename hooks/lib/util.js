@@ -12,6 +12,55 @@ const SPARK = '▁▂▃▄▅▆▇█'
 // alone) holds the same list; tests/safe-git.test.mjs compares the two and runs each caller in such a repository.
 export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
 
+// PBq1228-1: `git status` runs the clean filter an attribute names for a changed file, and a repository's own config
+// can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
+// program) and those of the scopes local and worktree are switched off for the status call. They go through the
+// environment because `-c` splits a name at its first `=`. Filters of the global or system config (git-lfs) stay on.
+// bin/session-dock holds copies of these; tests/safe-git.test.mjs compares them.
+export const FILTER_QUERY = ['config', '--show-scope', '--includes', '-z', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$']
+
+// `listed`: output of FILTER_QUERY; `count`: GIT_CONFIG_COUNT of the environment, whose entries stay.
+export function filtersOff(listed, count) {
+  const parts = listed.split('\0')
+  const names = new Set()
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    if (parts[i] === 'local' || parts[i] === 'worktree') names.add(parts[i + 1].slice('filter.'.length, parts[i + 1].lastIndexOf('.')))
+  }
+  const env = {}
+  let n = Number(count) || 0
+  for (const name of names) {
+    for (const [key, value] of [['clean', ''], ['process', ''], ['required', 'false']]) {
+      env['GIT_CONFIG_KEY_' + n] = `filter.${name}.${key}`
+      env['GIT_CONFIG_VALUE_' + n++] = value
+    }
+  }
+  if (names.size) env.GIT_CONFIG_COUNT = String(n)
+  return { names: [...names], env }
+}
+
+// What a view says about the filters that are off; the names are the repository's text.
+export function filterNote(names) {
+  if (!names || !names.length) return ''
+  const shown = names.slice(0, 3).map((n) => String(n).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40))
+  return 'repository filters off: ' + shown.join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
+}
+
+// The only way the plugin asks for `git status`. `run(args, env)` starts git; `count` as in filtersOff.
+// -> { out: stdout or null, off: names of the filters switched off, unread: true when the names could not be read }
+// In that last case no status runs. A submodule brings a config of its own: its files are not compared.
+export async function gitStatus(run, count, args) {
+  let listed
+  try { listed = await run(FILTER_QUERY) } catch { /* git did not start or took too long */ }
+  if (!listed || listed.isStdoutTruncated || (listed.exitCode !== 0 && listed.exitCode !== 1)) return { out: null, off: [], unread: true } // 1: no such name
+  const { names, env } = filtersOff(listed.exitCode === 0 ? listed.stdout : '', count)
+  try {
+    const r = await run(['status', ...args, '--ignore-submodules=dirty'], env)
+    return { out: r.exitCode === 0 ? r.stdout : null, off: names, unread: false }
+  } catch {
+    return { out: null, off: names, unread: false }
+  }
+}
+
 export function clip(text) {
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + '\n\n… (cut off)' : text
 }

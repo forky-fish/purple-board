@@ -27,9 +27,10 @@ function fixture() {
     data: (id, make) => (store[id] ||= make()),
     live: (id) => (live[id] ||= {}),
     readFile: async (f) => fs.readFileSync(f, 'utf8'),
-    run: async (argv, _t, cwd = root) => {
+    gitConfigCount: async () => undefined,
+    run: async (argv, _t, cwd = root, extra) => {
       calls.push({ argv, cwd })
-      const r = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8' })
+      const r = spawnSync(argv[0], argv.slice(1), { cwd, env: { ...env, ...extra }, encoding: 'utf8' })
       return { exitCode: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' }
     },
   }

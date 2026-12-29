@@ -12,7 +12,7 @@ const SAFE = ['git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/nu
 function make({ answer = () => null, files = {}, find = '', root = '/r', run } = {}) {
   const calls = [], live = {}, store = {}
   const ctx = {
-    root, calls, invalidated: 0, refreshed: 0, resized: [], sized: false,
+    root, calls, gitConfigCount: async () => undefined, invalidated: 0, refreshed: 0, resized: [], sized: false,
     data: (id, fresh) => (store[id] ??= fresh()), live: (id) => (live[id] ??= {}),
     invalidate: () => { ctx.invalidated++ }, refresh: async () => { ctx.refreshed++; await git.load(ctx) }, resize: async (s) => { ctx.resized.push(s) },
     readFile: async (p) => { if (!(p in files)) throw new Error('ENOENT'); return files[p] },
@@ -20,6 +20,7 @@ function make({ answer = () => null, files = {}, find = '', root = '/r', run } =
       calls.push({ argv, timeout, cwd })
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
       assert.deepEqual(argv.slice(0, 7), SAFE)
+      if (argv.includes('--show-scope')) return { exitCode: 1, stdout: '' } // no filter in any config
       const out = answer(argv.slice(7), cwd, argv)
       return out === null ? { exitCode: 128, stdout: 'x', stderr: '' } : { exitCode: 0, stdout: out + '\n\n' }
     }),
@@ -110,7 +111,7 @@ test('status view: git runs with the safe options in the repository, with its ti
   const ctx = make({ answer: (a) => (a[0] === 'rev-parse' ? '/r' : a[0] === 'status' ? '## main' : null), files: { '/r/.git/HEAD': 'ref: refs/heads/m\n' } })
   await git.load(ctx)
   const status = ctx.calls.find((c) => c.argv[7] === 'status')
-  assert.deepEqual(status.argv.slice(7), ['status', '--porcelain=v1', '-b'])
+  assert.deepEqual(status.argv.slice(7), ['status', '--porcelain=v1', '-b', '--ignore-submodules=dirty'])
   assert.deepEqual([status.timeout, status.cwd], [8000, '/r'])
   assert.deepEqual(ctx.calls.find((c) => c.argv[7] === 'stash').argv.slice(7), ['stash', 'list'])
   const find_ = ctx.calls.find((c) => c.argv[0] === 'find')

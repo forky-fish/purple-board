@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_GIT } from './lib/util.js'
+import { SAFE_GIT, gitStatus } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -41,9 +41,10 @@ const TAB_BAR_COLUMNS = 56 // above this the inactive tabs use their short title
 let options = {}
 
 // PB-4: these calls run at session start, at every turn end and on every refresh, in the session root.
+const runGit = ($, root, args, env = {}) => $.process.run(['git', ...SAFE_GIT, ...args], { cwd: root, timeoutMs: 5000, env })
 async function git($, root, args) {
   try {
-    const r = await $.process.run(['git', ...SAFE_GIT, ...args], { cwd: root, timeoutMs: 5000 })
+    const r = await runGit($, root, args)
     return r.exitCode === 0 ? r.stdout.trim() : null
   } catch {
     return null
@@ -164,7 +165,8 @@ function io($) {
     list: (path) => $.fs.list(path),
     agents: () => $.agent.list(),
     messages: () => $.session.messages(),
-    run: (argv, timeoutMs = 15000, cwd = ctx.root) => $.process.run(argv, { cwd, timeoutMs }),
+    run: (argv, timeoutMs = 15000, cwd = ctx.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env }), // env: set over the session's own
+    gitConfigCount: () => $.env.get('GIT_CONFIG_COUNT'),
     reset: () => reset($),
     invalidate: () => $.ui.invalidate('ui.render'),
     refresh: () => refresh($),
@@ -190,7 +192,8 @@ async function loadView($) {
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
-  const status = await git($, root, ['status', '--short'])
+  const { out, off, unread } = await gitStatus((args, env) => runGit($, root, args, env), await $.env.get('GIT_CONFIG_COUNT'), ['--short'])
+  const status = (out || '').trim()
   const log = await git($, root, ['log', '--oneline', '-8'])
   const upstream = await git($, root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
   let commits = []
@@ -210,7 +213,7 @@ async function loadView($) {
       contextPercent: usage.context.percent, contextTokens: usage.context.tokens, contextWindow: usage.context.window,
       rateLimits: usage.rateLimits, costUsd: usage.cost?.usd,
     },
-    git: branch === null ? {} : { branch, head, ahead, behind, dirty: (status || '').split('\n').filter(Boolean).length, status: status || '', log: log || '' },
+    git: branch === null ? {} : { branch, head, ahead, behind, dirty: unread ? null : status.split('\n').filter(Boolean).length, status, log: log || '', ...(off.length && { filtersOff: off }) },
     commits,
   }
 }

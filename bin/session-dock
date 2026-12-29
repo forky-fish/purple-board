@@ -151,23 +151,68 @@ function renderMarkdown(md, width) {
 // The same list as SAFE_GIT in hooks/lib/util.js; this script is CommonJS and cannot import it, so
 // tests/safe-git.test.mjs compares the two.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
-function git(dir, args) {
+// PBq1228-1: `git status` runs the clean filter an attribute names for a changed file, and a repository's own config
+// can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
+// program) and those of the scopes local and worktree are switched off for the status call. They go through the
+// environment because `-c` splits a name at its first `=`. Filters of the global or system config (git-lfs) stay on.
+// Copies of FILTER_QUERY, filtersOff and filterNote in hooks/lib/util.js; tests/safe-git.test.mjs compares them.
+const FILTER_QUERY = ['config', '--show-scope', '--includes', '-z', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$'];
+
+// `listed`: output of FILTER_QUERY; `count`: GIT_CONFIG_COUNT of the environment, whose entries stay.
+function filtersOff(listed, count) {
+  const parts = listed.split('\0');
+  const names = new Set();
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    if (parts[i] === 'local' || parts[i] === 'worktree') names.add(parts[i + 1].slice('filter.'.length, parts[i + 1].lastIndexOf('.')));
+  }
+  const env = {};
+  let n = Number(count) || 0;
+  for (const name of names) {
+    for (const [key, value] of [['clean', ''], ['process', ''], ['required', 'false']]) {
+      env['GIT_CONFIG_KEY_' + n] = `filter.${name}.${key}`;
+      env['GIT_CONFIG_VALUE_' + n++] = value;
+    }
+  }
+  if (names.size) env.GIT_CONFIG_COUNT = String(n);
+  return { names: [...names], env };
+}
+
+// What a view says about the filters that are off; the names are the repository's text.
+function filterNote(names) {
+  if (!names || !names.length) return '';
+  const shown = names.slice(0, 3).map((n) => String(n).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40));
+  return 'repository filters off: ' + shown.join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+}
+
+function runGit(dir, args, env) {
+  return execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
+}
+function git(dir, args, env) {
   try {
-    return clean(execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).trim();
+    return clean(runGit(dir, args, env)).trim();
   } catch {
     return null;
   }
+}
+
+// The only `git status` of this script; the same steps as gitStatus in hooks/lib/util.js.
+function gitStatus(dir) {
+  let listed = '';
+  try { listed = runGit(dir, FILTER_QUERY); } catch (e) { if (e.status !== 1) return { dirty: null, off: [] }; } // 1: no such name
+  const { names, env } = filtersOff(listed, process.env.GIT_CONFIG_COUNT);
+  return { dirty: (git(dir, ['status', '--porcelain', '--ignore-submodules=dirty'], env) || '').split('\n').filter(Boolean).length, off: names };
 }
 
 function liveFacts(dir, width) {
   const branch = git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (branch === null) return [];
   const last = git(dir, ['log', '-1', '--format=%h %s (%cr)']) || '-';
-  const dirty = (git(dir, ['status', '--porcelain']) || '').split('\n').filter(Boolean).length;
+  const { dirty, off } = gitStatus(dir);
   const out = ['', `${S.grey}${'─'.repeat(width)}${S.reset}`, `${S.bold}${S.purple}Live${S.reset}`];
   out.push(...wrap(`${S.grey}branch:${S.reset} ${S.cyan}${branch}${S.reset}`, width, '  '));
   out.push(...wrap(`${S.grey}last:${S.reset} ${last}`, width, '  '));
-  out.push(`${S.grey}uncommitted:${S.reset} ${dirty ? `${S.yellow}${dirty}${S.reset}` : `${S.green}0${S.reset}`}`);
+  out.push(`${S.grey}uncommitted:${S.reset} ${dirty === null ? `${S.yellow}status not read${S.reset}` : dirty ? `${S.yellow}${dirty}${S.reset}` : `${S.green}0${S.reset}`}`);
+  if (off.length) out.push(...wrap(`${S.yellow}${filterNote(off)}${S.reset}`, width, '  '));
   return out;
 }
 
@@ -240,7 +285,8 @@ function stateOverview(record, width) {
   const out = [`${dot} ${S.bold}${S.purple}${se.name || 'session'}${S.reset} ${S.grey}${se.model || ''}${S.reset}`];
   if (g.branch !== undefined && g.branch !== null) {
     const sync = g.ahead || g.behind ? ` ↑${g.ahead || 0} ↓${g.behind || 0}` : '';
-    out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : 'clean'}`);
+    out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : g.dirty === null ? 'status not read' : 'clean'}`);
+    if (Array.isArray(g.filtersOff)) out.push(...wrap(`${S.yellow}${filterNote(g.filtersOff)}${S.reset}`, width, '  '));
   }
   const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [label(r.kind), r.percentUsed])].filter(([, p]) => p >= 85);
   if (hot.length) out.push(`${esc('1;7;31')} ⚠ ${hot.map(([l, p]) => `${l} ${Math.round(p)}%`).join(' · ')} ${S.reset}`);

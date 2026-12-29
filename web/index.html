@@ -78,7 +78,7 @@ async function drawOverview(){let s;try{s=await (await fetch('/state')).json()}c
  if(d.tests)b.push(`tests run ${d.tests}×`);if(d.agents)b.push(`${d.agents} subagents`);
  document.getElementById('app').innerHTML=`
  <h1><span class="dot" style="background:${busy?'var(--warn)':stale?'var(--mut)':'var(--ok)'}"></span>${esc(se.name||'session')}</h1>
- <div class="sub"><code>${esc(se.model||'?')}</code> · ${esc(g.branch||'no branch')}${g.dirty?' · '+g.dirty+' uncommitted':' · clean'}</div>
+ <div class="sub"><code>${esc(se.model||'?')}</code> · ${esc(g.branch||'no branch')}${g.dirty?' · '+g.dirty+' uncommitted':g.dirty===null?' · status not read':' · clean'}${Array.isArray(g.filtersOff)?'<br>repository filters off: '+esc(g.filtersOff.join(', ')):''}</div>
  ${planLine(s)?`<div class="sub">☰ ${esc(planLine(s))}</div>`:''}
  ${hot.length?`<div class="alarm">⚠ ${hot.map(([l,p])=>esc(l)+' '+Math.round(p)+'%').join(' · ')}</div>`:''}
  <h2>Usage</h2>${meter('context',u.contextPercent)}${(u.rateLimits||[]).map(r=>meter(lab(r.kind),r.percentUsed)).join('')}

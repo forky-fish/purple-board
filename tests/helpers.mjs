@@ -10,8 +10,28 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BIN = path.join(ROOT, 'bin', 'session-dock')
 
+// A new folder for a test. All of one process are in one folder, which goes when the process ends, by a signal too.
+// SIGKILL leaves it: the first tmp() of a later process removes it, an hour after its last change at the earliest.
+let run = ''
 export function tmp(prefix = 'sdock-') {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  run ||= startRun(os.tmpdir())
+  return fs.mkdtempSync(path.join(run, prefix))
+}
+
+const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* a later start tries again */ } }
+const gone = (pid) => { try { process.kill(pid, 0); return false } catch (e) { return e.code === 'ESRCH' } }
+
+function startRun(base) {
+  for (const name of fs.readdirSync(base)) {
+    const pid = name.match(/^sdock-run-(\d+)-/)?.[1], dir = path.join(base, name)
+    if (!pid || !gone(+pid)) continue
+    const s = fs.lstatSync(dir, { throwIfNoEntry: false })
+    if (s?.isDirectory() && s.uid === process.getuid() && Date.now() - s.mtimeMs > 3600_000) remove(dir)
+  }
+  const dir = fs.mkdtempSync(path.join(base, `sdock-run-${process.pid}-`))
+  process.on('exit', () => remove(dir))
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => { remove(dir); process.kill(process.pid, signal) })
+  return dir
 }
 
 export function freePort() {

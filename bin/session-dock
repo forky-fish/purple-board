@@ -353,7 +353,7 @@ function serve(dir) {
   const http = require('http');
   const port = Number(process.env.SESSION_DOCK_PORT || 7777);
   const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'));
-  http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     const refused = guardRequest(req, port);
     if (refused) { res.writeHead(refused, { 'content-type': 'text/plain' }); return res.end('refused\n'); }
     const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -383,17 +383,31 @@ function serve(dir) {
     if (url !== '/') { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(page);
-  }).listen(port, '127.0.0.1', () => console.log(`session-dock: http://127.0.0.1:${port} (${dir})`));
+  });
+  server.on('error', (e) => {
+    console.error(`session-dock: ${e.code === 'EADDRINUSE' ? `port ${port} is in use; set SESSION_DOCK_PORT` : e.message}`);
+    process.exit(1);
+  });
+  server.listen(port, '127.0.0.1', () => console.log(`session-dock: http://127.0.0.1:${port} (${dir})`));
 }
 
 // Notes: same files and format as the notes module of the plugin.
 const slug = (root) => String(root).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'root';
-const notesFile = (dir, scope) => path.join(HOME_DIR, 'notes', scope === 'global' ? 'global.md' : path.join('projects', slug(dir) + '.md'));
+function pathHash(root) {
+  let h = 0x811c9dc5;
+  for (const c of String(root).replace(/\/+$/, '').split('')) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+const notesFile = (dir, scope) => path.join(HOME_DIR, 'notes', scope === 'global' ? 'global.md' : path.join('projects', `${slug(dir)}-${pathHash(dir)}.md`));
+// The project's file from before the hash of the path: read while there is no file of its own, never written.
+const oldNotesFile = (dir) => path.join(HOME_DIR, 'notes', 'projects', `${slug(dir)}.md`);
 const NOTE = /^- \[( |x|X)\] (.*)$/;
 
 function readNotes(dir, scope) {
   let src = '';
-  try { src = fs.readFileSync(notesFile(dir, scope), 'utf8'); } catch { /* none yet */ }
+  for (const file of scope === 'global' ? [notesFile(dir, scope)] : [notesFile(dir, scope), oldNotesFile(dir)]) {
+    try { src = fs.readFileSync(file, 'utf8'); break; } catch { /* none yet */ }
+  }
   return src.split('\n').filter((l, i, a) => l !== '' || i < a.length - 1).map((raw) => {
     const m = raw.match(NOTE);
     return m ? { raw, done: m[1] !== ' ', text: m[2] } : { raw };

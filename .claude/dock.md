@@ -7,7 +7,7 @@ Merged: #12-#16, #18. In review: #17 (PBQ2-3), #19-#22 (PBq1224b-4, -5, -6, -8),
 Pushed, no PR yet: PBq1228-1, PBq1228-2 (stacked on it), PBq1224b-7.
 
 ## Waiting for
-- heavy-run gates pb-q1229-gate15 (all open branches on the new main), -gate13v, -gate13w and -mut7 (PBq1228-1), -gate18 (PBq1228-2), -gate17 (PBq1224b-7)
+- heavy-run gates pb-q1229-gate19 (#17, #19-#22 on the new main), -gate13v, -gate13w, -mut8a and -mut8b (PBq1228-1), -gate18 (PBq1228-2), -gate17 (PBq1224b-7)
 - review of #11, #17, #19-#22, purple-orchestrator #885 and #886
 
 ## Next

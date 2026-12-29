@@ -158,3 +158,217 @@ test('tmux and browser views (bin/session-dock): the live git facts run no helpe
   assert.match(text, /branch: main\n/); assert.match(text, /last: [0-9a-f]{7,} signed \(/); assert.match(text, /uncommitted: 1\n/)
   f.cleanup(); fs.rmSync(home, { recursive: true, force: true })
 })
+
+// ---- PBq1228-1: filters ------------------------------------------------------------------------
+// `git status` compares a file with a new time by content and runs the clean filter an attribute names for it.
+// The program behind the name comes from the config, so each caller switches off the names of the repository's own
+// config (scopes local and worktree) before it asks for the status.
+
+const el = Object.fromEntries(['Box', 'Text', 'Button'].map((k) => [k, (p) => ({ t: k, ...p })]))
+const words = (nodes) => (nodes ?? []).map((n) => (typeof n === 'string' ? n : n && typeof n === 'object' ? words(n.children) : '')).join('\n')
+const runner = (e, root) => async (argv, _t, cwd = root, extra) => {
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, env: { ...e, ...extra }, encoding: 'utf8' }) // env is set over the host's own
+  return { exitCode: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' }
+}
+
+// Every caller of `git status`: the number of changed files it reports (null: none reported) and all it shows.
+const CALLERS = {
+  'Git tab': async (repo, e) => {
+    const { default: gitModule } = await import(path.join(ROOT, 'hooks', 'modules', 'git.js'))
+    const store = {}, live = {}
+    const ctx = {
+      root: repo, state: {}, data: (id, make) => (store[id] ||= make()), live: (id) => (live[id] ||= {}),
+      readFile: async (p) => fs.readFileSync(p, 'utf8'), run: runner(e, repo), gitConfigCount: async () => e.GIT_CONFIG_COUNT,
+    }
+    await gitModule.load(ctx)
+    const text = words(gitModule.render(ctx, el))
+    assert.match(text, /⎇ \. · main/)
+    return { dirty: live.git.data.status?.files?.length ?? null, text }
+  },
+  core: async (repo, e) => {
+    const mod = await import(path.join(ROOT, 'hooks', 'register.js') + '?filters' + Math.random())
+    const { default: overview } = await import(path.join(ROOT, 'hooks', 'modules', 'overview.js'))
+    const files = new Map(), run = runner(e, repo)
+    const $ = {
+      env: { get: async (k) => (k === 'HOME' ? '/h' : e[k]) },
+      session: {
+        root: async () => repo, id: async () => 'sid', model: async () => 'm', turns: async () => 1, messages: async () => [],
+        usage: async () => ({ startedAt: 1000, context: { percent: 1, tokens: 1, window: 2 }, rateLimits: [] }),
+      },
+      process: { run: (argv, o) => run(argv, o.timeoutMs, o.cwd, o.env) },
+      fs: {
+        read: async (p) => { if (!files.has(p)) throw new Error('ENOENT ' + p); return files.get(p) },
+        write: async (p, t) => { files.set(p, t) }, exists: async (p) => files.has(p), list: async () => [], remove: async () => {},
+      },
+      command: { register: async () => {} }, clock: { every: () => {} }, agent: { list: async () => [] },
+      ui: { invalidate: () => {}, close: async () => {}, open: async () => {}, panes: async () => [], resolve: () => ({}) },
+    }
+    const handlers = []
+    mod.register((event, a, b) => handlers.push(b ? { event, fn: b } : { event, fn: a }), {})
+    for (const event of ['session.start', 'turn.complete']) await handlers.find((h) => h.event === event).fn($, {}, async (x) => x)
+    const record = JSON.parse(files.get('/h/.claude/session-dock/sessions/sid.json'))
+    const text = words(overview.render({ root: repo, state: {}, view: record.view, data: (_id, make) => make(), live: () => ({}), invalidate() {}, reset() {} }, el))
+    assert.equal(record.view.git.branch, 'main')
+    // The terminal view of the same record says the same.
+    const home = tmp('sdock-home-')
+    fs.mkdirSync(path.join(home, 'sessions')); fs.writeFileSync(path.join(home, 'sessions', 'sid.json'), JSON.stringify(record))
+    const shown = spawnSync(process.execPath, [BIN, 'render', home], { env: { ...env, SESSION_DOCK_HOME: home, SESSION_DOCK_SESSION: 'sid' }, encoding: 'utf8' }).stdout.replace(/\x1b\[[0-9;]*m/g, '')
+    fs.rmSync(home, { recursive: true, force: true })
+    return { dirty: record.view.git.dirty, text, shown: shown.replace(/\s+/g, ' ') }
+  },
+  'terminal view': async (repo, e) => {
+    const home = tmp('sdock-home-')
+    const r = spawnSync(process.execPath, [BIN, 'render', repo], { env: { ...e, SESSION_DOCK_HOME: home }, encoding: 'utf8' })
+    fs.rmSync(home, { recursive: true, force: true })
+    assert.equal(r.status, 0, r.stderr)
+    const text = r.stdout.replace(/\x1b\[[0-9;]*m/g, '')
+    assert.match(text, /branch: main\n/)
+    const m = text.match(/uncommitted: (\d+)\n/)
+    return { dirty: m ? Number(m[1]) : null, text }
+  },
+}
+
+// A repository with one committed file of an old time, one untracked file and what `arm` adds.
+function filterRepo(arm) {
+  const base = tmp('sdock-filter-'), marker = path.join(base, 'RAN'), script = path.join(base, 'filter.sh')
+  fs.writeFileSync(script, `#!/bin/sh\necho ran >> '${marker}'\ncat\n`, { mode: 0o755 })
+  const g = (dir, ...args) => {
+    const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { env, encoding: 'utf8' })
+    assert.equal(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr)
+    return r.stdout.trim()
+  }
+  const make = (name) => {
+    const dir = path.join(base, name)
+    fs.mkdirSync(dir); g(dir, 'init', '-q', '-b', 'main')
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\n'); g(dir, 'add', '-A'); g(dir, 'commit', '-q', '-m', 'one')
+    return dir
+  }
+  const repo = make('repo')
+  const attribute = (dir, line, committed) => {
+    if (committed) { fs.writeFileSync(path.join(dir, '.gitattributes'), line + '\n'); g(dir, 'add', '-A'); g(dir, 'commit', '-q', '-m', 'attributes'); return }
+    const info = path.join(g(dir, 'rev-parse', '--absolute-git-dir'), 'info')
+    fs.mkdirSync(info, { recursive: true }); fs.writeFileSync(path.join(info, 'attributes'), line + '\n')
+  }
+  const f = { base, repo, script, g: (...args) => g(repo, ...args), gIn: g, make, attribute, env: { ...env }, old: [path.join(repo, 'a.txt')] }
+  arm(f)
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'untracked\n')
+  let year = 2001
+  f.stale = () => { const t = new Date(year++ + '-01-01'); for (const file of f.old) fs.utimesSync(file, t, t) }
+  f.ran = () => { const r = fs.existsSync(marker); fs.rmSync(marker, { force: true }); return r }
+  f.cleanup = () => fs.rmSync(base, { recursive: true, force: true })
+  // The fixture is live: with the options of PB-4 alone the program runs.
+  f.stale(); f.ran()
+  spawnSync('git', ['-C', repo, ...FLAGS, 'status', '--short'], { env: f.env })
+  assert.equal(f.ran(), true, 'the fixture does not run its filter')
+  return f
+}
+
+const OWN_FILTERS = {
+  'attribute in .gitattributes': ['x', (f) => { f.attribute(f.repo, '* filter=x', true); f.g('config', 'filter.x.clean', f.script) }],
+  'attribute in .git/info/attributes': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script) }],
+  'filter.x.process': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.process', f.script) }],
+  'a required filter': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'filter.x.clean', f.script); f.g('config', 'filter.x.required', 'true') }],
+  'a name with = and a dot': ['a=b.c', (f) => { f.attribute(f.repo, '* filter=a=b.c'); f.g('config', 'filter.a=b.c.clean', f.script) }],
+  'config.worktree': ['x', (f) => { f.attribute(f.repo, '* filter=x'); f.g('config', 'extensions.worktreeConfig', 'true'); f.g('config', '--worktree', 'filter.x.clean', f.script) }],
+  'an included file': ['x', (f) => {
+    f.attribute(f.repo, '* filter=x'); f.g('config', 'include.path', path.join(f.base, 'more'))
+    fs.writeFileSync(path.join(f.base, 'more'), `[filter "x"]\n\tclean = ${f.script}\n`)
+  }],
+  'the second of two filters': ['one, two', (f) => { f.attribute(f.repo, '* filter=two'); f.g('config', 'filter.one.clean', 'false'); f.g('config', 'filter.two.clean', f.script) }],
+}
+
+for (const [who, call] of Object.entries(CALLERS)) {
+  test(`${who}: no filter of the repository's own config runs, and the view names what is off`, async () => {
+    for (const [kind, [names, arm]] of Object.entries(OWN_FILTERS)) {
+      const f = filterRepo(arm)
+      f.stale()
+      const r = await call(f.repo, f.env)
+      assert.equal(f.ran(), false, `${kind}: the filter ran`)
+      assert.equal(r.dirty, 1, kind + ': ' + r.text)
+      assert.ok(r.text.includes('repository filters off: ' + names), kind + ': ' + r.text)
+      if (r.shown) assert.ok(r.shown.includes('1 uncommitted') && r.shown.includes('repository filters off: ' + names), kind + ': ' + r.shown)
+      f.cleanup()
+    }
+  })
+
+  test(`${who}: a filter known only to a submodule does not run; a moved submodule still shows`, async () => {
+    const f = filterRepo((f) => {
+      const inner = f.make('inner')
+      f.g('submodule', 'add', '-q', inner, 'sub'); f.g('commit', '-q', '-m', 'sub')
+      const sub = path.join(f.repo, 'sub')
+      f.attribute(sub, '* filter=x'); f.gIn(sub, 'config', 'filter.x.clean', f.script)
+      f.old.push(path.join(sub, 'a.txt'))
+    })
+    f.stale()
+    const r = await call(f.repo, f.env)
+    assert.deepEqual([f.ran(), r.dirty], [false, 1])
+    assert.doesNotMatch(r.text, /filters off/)
+    f.gIn(path.join(f.repo, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'moved'); f.ran()
+    assert.equal((await call(f.repo, f.env)).dirty, 2)
+    f.cleanup()
+  })
+
+  test(`${who}: a filter of the person's global config stays on`, async () => {
+    const f = filterRepo((f) => {
+      fs.writeFileSync(f.script, `#!/bin/sh\necho ran >> '${path.join(f.base, 'RAN')}'\ntr a-z A-Z\n`)
+      f.env.GIT_CONFIG_GLOBAL = path.join(f.base, 'global')
+      fs.writeFileSync(f.env.GIT_CONFIG_GLOBAL, `[filter "u"]\n\tclean = ${f.script}\n`)
+      f.attribute(f.repo, 'a.txt filter=u', true)
+      fs.writeFileSync(path.join(f.repo, 'a.txt'), 'low\n')
+      for (const args of [['add', 'a.txt'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'filtered']]) assert.equal(spawnSync('git', ['-C', f.repo, ...args], { env: f.env }).status, 0)
+    })
+    f.stale()
+    const r = await call(f.repo, f.env)
+    assert.deepEqual([f.ran(), r.dirty], [true, 1]) // switched off, the unchanged a.txt would count as modified
+    assert.doesNotMatch(r.text, /filters off/)
+    f.cleanup()
+  })
+
+  test(`${who}: GIT_CONFIG_COUNT entries that are already there stay`, async () => {
+    const f = filterRepo(OWN_FILTERS['attribute in .git/info/attributes'][1])
+    Object.assign(f.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'status.showUntrackedFiles', GIT_CONFIG_VALUE_0: 'no' })
+    f.stale()
+    const r = await call(f.repo, f.env)
+    assert.deepEqual([f.ran(), r.dirty], [false, 0])
+    f.cleanup()
+  })
+
+  test(`${who}: when the filter names cannot be read, no status runs and the view says so`, async () => {
+    const f = filterRepo(OWN_FILTERS['attribute in .git/info/attributes'][1])
+    // A git that does not know --show-scope (older than 2.26) ends with 129.
+    const bin = path.join(f.base, 'bin'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
+    fs.mkdirSync(bin)
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do\n  [ "$a" = --show-scope ] && exit 129\n  [ "$a" = status ] && echo status >> '${path.join(f.base, 'STATUS')}'\ndone\nexec '${real}' "$@"\n`, { mode: 0o755 })
+    f.env.PATH = bin + ':' + process.env.PATH
+    f.stale()
+    const r = await call(f.repo, f.env)
+    assert.deepEqual([f.ran(), fs.existsSync(path.join(f.base, 'STATUS')), r.dirty], [false, false, null])
+    assert.match(r.text, /status not read/); assert.doesNotMatch(r.text, /clean/)
+    if (r.shown) assert.match(r.shown, /⎇ main · status not read/)
+    f.cleanup()
+  })
+}
+
+test('one rule: hooks/lib/util.js and bin/session-dock list, switch off and name filters the same way', async () => {
+  const util = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
+  const source = fs.readFileSync(BIN, 'utf8')
+  const part = (re) => { const m = source.match(re); assert.ok(m, 'not in bin/session-dock: ' + re); return m[0] }
+  const copy = new Function(`${part(/^const FILTER_QUERY = .*$/m)}\n${part(/^function filtersOff\([\s\S]*?^}$/m)}\n${part(/^function filterNote\([\s\S]*?^}$/m)}\nreturn { FILTER_QUERY, filtersOff, filterNote }`)()
+  assert.deepEqual(copy.FILTER_QUERY, util.FILTER_QUERY)
+  const out = ['global', 'filter.lfs.clean', 'local', 'filter.x.clean', 'worktree', 'filter.a=b.c.process', 'local', 'filter.x.process', 'system', 'filter.s.clean', 'command', 'filter.c.clean', ''].join('\0')
+  const off = {
+    GIT_CONFIG_KEY_2: 'filter.x.clean', GIT_CONFIG_VALUE_2: '', GIT_CONFIG_KEY_3: 'filter.x.process', GIT_CONFIG_VALUE_3: '', GIT_CONFIG_KEY_4: 'filter.x.required', GIT_CONFIG_VALUE_4: 'false',
+    GIT_CONFIG_KEY_5: 'filter.a=b.c.clean', GIT_CONFIG_VALUE_5: '', GIT_CONFIG_KEY_6: 'filter.a=b.c.process', GIT_CONFIG_VALUE_6: '', GIT_CONFIG_KEY_7: 'filter.a=b.c.required', GIT_CONFIG_VALUE_7: 'false',
+    GIT_CONFIG_COUNT: '8',
+  }
+  for (const m of [util, copy]) {
+    assert.deepEqual(m.filtersOff(out, '2'), { names: ['x', 'a=b.c'], env: off })
+    assert.equal(m.filtersOff(out, undefined).env.GIT_CONFIG_COUNT, '6')
+    for (const none of ['', 'global\0filter.lfs.clean\0']) assert.deepEqual(m.filtersOff(none, '2'), { names: [], env: {} })
+    assert.equal(m.filterNote([]), ''); assert.equal(m.filterNote(undefined), '')
+    assert.equal(m.filterNote(['a', 'b', 'c']), 'repository filters off: a, b, c')
+    assert.equal(m.filterNote(['a', 'b', 'c', 'd', 'e']), 'repository filters off: a, b, c and 2 more')
+    // a name is the repository's text: no control or direction characters, and not longer than the pane
+    assert.equal(m.filterNote(['e\x1b[2J\u202ef\n' + 'g'.repeat(60)]), 'repository filters off: e[2Jf' + 'g'.repeat(35))
+  }
+})

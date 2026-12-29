@@ -46,14 +46,15 @@ const DOTC={busy:'var(--warn)',idle:'var(--ok)',waiting:'var(--bad)',gone:'var(-
 async function drawSessions(){let r;try{r=await (await fetch('/sessions')).json()}catch{return}
  document.getElementById('app').innerHTML=r.rows.length?r.rows.map(x=>`<div class="srow${x.status==='gone'?' dim':''}"><span class="dot" style="background:${DOTC[x.status]}"></span><span><b>${x.id===r.current?'▸ ':''}${esc(x.name)}</b> <code>${esc(x.project)}</code></span><span class="sub">${ago(Date.now()-x.updatedAt)}</span><span class="meta">${esc(x.model)} · ${typeof x.context==='number'?Math.round(x.context)+'% ctx':'–'}${x.branch?' · ⎇ '+esc(x.branch):''}</span></div>`).join(''):'<p class="sub">No session active in the last 24 hours.</p>'}
 let noteScope='project';
-async function postNote(b){const r=await fetch('/notes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()}
+// true when the note was saved; else the reason is shown
+async function postNote(b){let why='the dock does not answer';try{const r=await fetch('/notes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});if(r.ok)return true;why='HTTP '+r.status;why=(await r.json()).error||why}catch{}alert('Note not saved: '+why);return false}
 function noteList(n,scope,title){return `<h2>${title}</h2>`+(n.length?n.map(x=>`<div class="note${x.done?' done':''}"><button data-op="toggle" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">${x.done?'☑':'☐'}</button><span>${esc(x.text)}</span><button data-op="delete" data-s="${scope}" data-i="${x.index}" data-t="${esc(x.text).replace(/"/g,'&quot;')}">✕</button></div>`).join(''):'<p class="sub">no notes</p>')}
 async function drawNotes(){const typing=document.getElementById('nt');if(typing&&typing.value)return; // do not wipe a half-typed note
  let n;try{n=await (await fetch('/notes')).json()}catch{return}
  const app=document.getElementById('app');
  app.innerHTML=`<form id="nf" class="row"><select id="ns"><option value="project">project</option><option value="global">global</option></select><input id="nt" placeholder="new note" autocomplete="off"><button>Add</button></form>`+noteList(n.project,'project','This project')+noteList(n.global,'global','Global');
  document.getElementById('ns').value=noteScope;document.getElementById('ns').onchange=e=>noteScope=e.target.value;
- document.getElementById('nf').onsubmit=async e=>{e.preventDefault();const t=document.getElementById('nt');const v=t.value.trim();if(!v)return;t.value='';await postNote({op:'add',scope:document.getElementById('ns').value,text:v});drawNotes()};
+ document.getElementById('nf').onsubmit=async e=>{e.preventDefault();const t=document.getElementById('nt');const v=t.value.trim();if(!v)return;t.value='';if(await postNote({op:'add',scope:document.getElementById('ns').value,text:v}))return drawNotes();const f=document.getElementById('nt');if(f&&!f.value)f.value=v};
  app.querySelectorAll('.note button').forEach(b=>b.onclick=async()=>{await postNote({op:b.dataset.op,scope:b.dataset.s,index:+b.dataset.i,text:b.dataset.t});drawNotes()})}
 let artSel=0;
 async function drawArtifacts(){let r;try{r=await (await fetch('/artifacts')).json()}catch{return}

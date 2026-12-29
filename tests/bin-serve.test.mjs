@@ -186,6 +186,31 @@ test('serve: a body of exactly 20000 characters is still read; the page is serve
   s.stop()
 })
 
+// PBQ2-3: a note that could not be written is an error for the page, not a 200 with the old list.
+test('serve /notes: a failed write answers 500 with the reason, and the server keeps running', async () => {
+  const s = await start()
+  fs.writeFileSync(path.join(s.home, 'notes'), 'a file where the folder should be')
+  for (const scope of ['project', 'global']) {
+    const r = await s.post('/notes', { op: 'add', scope, text: 'lost?' })
+    assert.equal(r.status, 500, scope)
+    assert.deepEqual(Object.keys(JSON.parse(r.body)), ['error']); assert.match(JSON.parse(r.body).error, /EEXIST|ENOTDIR/)
+  }
+  assert.deepEqual(await s.parse('/notes'), { project: [], global: [] })
+  fs.rmSync(path.join(s.home, 'notes'))
+  const ok = await s.post('/notes', { op: 'add', text: 'kept' }) // the same server, once the folder can be made
+  assert.deepEqual([ok.status, JSON.parse(ok.body).project.map((n) => n.text)], [200, ['kept']])
+  s.stop()
+})
+
+test('serve /notes: JSON that is no object changes nothing and is no server error', async () => {
+  const s = await start()
+  for (const body of ['null', '5', '"x"', '[]', '', '{bad']) {
+    const r = await request(s.port, 'POST', '/notes', { host: `127.0.0.1:${s.port}`, 'content-type': 'application/json' }, body)
+    assert.deepEqual([r.status, JSON.parse(r.body)], [200, { project: [], global: [] }], body)
+  }
+  s.stop()
+})
+
 // PBQ2-2: a server that cannot listen says so in one line instead of an uncaught error with a stack.
 async function failing(port) {
   const child = spawn(process.execPath, [BIN, 'serve', ROOT], { env: { ...process.env, SESSION_DOCK_HOME: '/nonexistent', SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })

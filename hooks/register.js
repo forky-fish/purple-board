@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus } from './lib/util.js'
+import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus, cleaning } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -336,7 +336,7 @@ export function register(on, userOptions) {
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE || !ctx) return next(e)
     Object.assign(ctx, io($))
-    const el = $.ui.resolve(e)
+    const el = cleaning($.ui.resolve(e))
     const { Box, Text, Button } = el
     const crowded = ctx.tabs.reduce((n, m) => n + m.title.length + 2, 0) > TAB_BAR_COLUMNS
     const tabs = ctx.tabs.map((m, i) =>

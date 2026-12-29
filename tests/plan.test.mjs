@@ -192,6 +192,7 @@ test('a task that left the list while open can still be finished', () => {
   s.send('TaskUpdate', { taskId: '61', subject: 'new text' }, { success: true }); assert.equal(t.sum(), 'plan 60/61')
   t.set(61, 'in_progress'); assert.equal(t.sum(), 'plan 60/61')
   t.set(61, 'completed'); t.set(61, 'completed'); assert.equal(t.sum(), 'plan 61/61, all done')
+  s.send('TaskUpdate', { taskId: '61', subject: 'newer text' }, { success: true }); assert.equal(t.sum(), 'plan 61/61, all done') // only a new text
   assert.equal(plan.render(s.ctx, el).at(-1).children[0], '… and 1 more, 1 of them done')
 })
 

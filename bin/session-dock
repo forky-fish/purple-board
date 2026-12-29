@@ -152,6 +152,9 @@ function renderMarkdown(md, width) {
 // The same list as SAFE_GIT in hooks/lib/util.js; this script is CommonJS and cannot import it, so
 // tests/safe-git.test.mjs compares the two.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'];
+// PBq1228-2: no git call fetches a missing object of a partial clone; the same as SAFE_ENV in hooks/lib/util.js.
+const SAFE_ENV = { GIT_NO_LAZY_FETCH: '1' };
+
 // PBq1228-1: `git status` runs the clean filter an attribute names for a changed file, and a repository's own config
 // can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
 // program) and those of the scopes local and worktree are switched off for the status call. They go through the
@@ -215,7 +218,7 @@ function filterNote(names) {
 }
 
 function runGit(dir, args, env) {
-  return execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
+  return execFileSync('git', [...SAFE_GIT, '-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env, ...SAFE_ENV } });
 }
 function git(dir, args, env) {
   try {

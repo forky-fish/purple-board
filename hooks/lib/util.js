@@ -12,6 +12,12 @@ const SPARK = '▁▂▃▄▅▆▇█'
 // alone) holds the same list; tests/safe-git.test.mjs compares the two and runs each caller in such a repository.
 export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false']
 
+// PBq1228-2: a config can call the repository a partial clone. When an object is missing, git fetches it by itself and
+// starts the program in core.sshCommand or remote.<name>.uploadpack for that. Every git call gets this variable, which
+// stops the fetch. A git too old to know it ignores it and is not protected; the option --no-lazy-fetch would be an
+// error there.
+export const SAFE_ENV = { GIT_NO_LAZY_FETCH: '1' }
+
 // PBq1228-1: `git status` runs the clean filter an attribute names for a changed file, and a repository's own config
 // can put any program behind that name. A fixed list cannot name it, so the names are read first (this runs no
 // program) and those of the scopes local and worktree are switched off for the status call. They go through the

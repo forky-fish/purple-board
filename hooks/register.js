@@ -17,7 +17,7 @@ import notes from './modules/notes.js'
 import artifacts from './modules/artifacts.js'
 import { fileModule } from './modules/file.js'
 import { commandModule } from './modules/command.js'
-import { SAFE_GIT, filterNote, gitStatus } from './lib/util.js'
+import { SAFE_ENV, SAFE_GIT, filterNote, gitStatus } from './lib/util.js'
 
 const PANE = 'session-dock'
 const COMMAND = 'sdock'
@@ -41,7 +41,7 @@ const TAB_BAR_COLUMNS = 56 // above this the inactive tabs use their short title
 let options = {}
 
 // PB-4: these calls run at session start, at every turn end and on every refresh, in the session root.
-const runGit = ($, root, args, env = {}) => $.process.run(['git', ...SAFE_GIT, ...args], { cwd: root, timeoutMs: 5000, env })
+const runGit = ($, root, args, env = {}) => $.process.run(['git', ...SAFE_GIT, ...args], { cwd: root, timeoutMs: 5000, env: { ...env, ...SAFE_ENV } })
 async function git($, root, args) {
   try {
     const r = await runGit($, root, args)
@@ -165,7 +165,7 @@ function io($) {
     list: (path) => $.fs.list(path),
     agents: () => $.agent.list(),
     messages: () => $.session.messages(),
-    run: (argv, timeoutMs = 15000, cwd = ctx.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env }), // env: set over the session's own
+    run: (argv, timeoutMs = 15000, cwd = ctx.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env: { ...env, ...SAFE_ENV } }), // env: set over the session's own
     gitConfigCount: () => $.env.get('GIT_CONFIG_COUNT'),
     reset: () => reset($),
     invalidate: () => $.ui.invalidate('ui.render'),

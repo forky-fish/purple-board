@@ -31,10 +31,17 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-29, noon)
 
 Audit lines: #12-#30, #33, #34 merged (`main` `85c1ae6`). In review: #31 (PBq1229-3), #32 (PBq1229-2, medium), #35 (PBq1229b-5), #36 (PBq1229b-2),
-and the read round q1229b is merged (#922). Built and pushed, each PR on a green gate (heavy-run `pb-q1229b-gate<n>`; `gate.sh` in the scratchpad):
-PBq1229b-7 (measured in the real host: only control characters other than tab, LF, CR take the pane away,
-so the core cleans every text), -3 (page) and -6 (`gate6a`, `gate6b`; stacked on -3, -2 and #32: PR after their merges, take main in and run the suite again). brain:1: one after the other, chains -3 then -4 and -6 then -8 then -9 (both change the page, -6 after -3);
--1 (`/clear`) first as soon as #32 is merged. Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session.
+and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
+- PBq1229b-7 (`claude/pbq1229b-7`, red `cb5ac90`): `gate7c`, `gate7d`. Measured in the real host: any control character but tab, LF, CR in one text
+  takes the whole pane away, so the core cleans every text. `gate7` was red for one surviving mutant (a single ESC), test added.
+- PBq1229b-3 (`claude/pbq1229b-3`, red `8c355b5`): `gate3c`, `gate3d`. `gate3` was red for three surviving mutants, tests added; its suite was green.
+- PBq1229b-6 (`claude/pbq1229b-6`, red `5adc77e`, claimed): `gate6a` (started before the correction may be red), `gate6c`, `gate6m` (mutate.mjs on the changed
+  lines: judge survivors, add tests or ledger entries). Stacked on -3, -2 (#36) and #32: PR after their merges, take main in and run the suite again.
+A gate runs the red commit first: its `not ok` lines are wanted, only the part "suite on the merge" and the mutants count.
+Scripts: `/tmp/claude-1000/s/787149332299/scratchpad/tools/gate.sh <branch> <red> <mutants.json> <tests>`, jobs `jobb*.sh`, PR texts `pb*.md` as templates.
+#32, #36 and -7 change the same import line in `hooks/register.js`: the later ones take main in, solve it and run the suite again.
+Then -1 (`/clear`), first of all as soon as #32 is merged; -4 after -3; -8 after -6; -9 after -8; -10 after #32.
+Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 PBq1229-6 (one more test, 0.25 h) is free after the merge of #31. Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and
 G-pb-1 wait for an owner decision. In a `git clone --shared` of the primary checkout `origin/main` is the stale local `main`: use the SHA.

@@ -336,3 +336,8 @@ test('PBq1229b-8: /state says "refused" for a card whose real path is outside th
   const own = await start({ env: { SESSION_DOCK_FILE: secret }, records: [{ view: { session: { id: 's1' } } }] }); fs.mkdirSync(path.dirname(secret), { recursive: true }); fs.writeFileSync(secret, 'SECRET')
   assert.equal((await own.parse('/state')).card, 'SECRET'); own.stop(); fs.rmSync(path.dirname(secret), { recursive: true, force: true })
 })
+
+test('PBq1229b-9: /state sends the card without control characters, as the terminal view shows it', async () => {
+  const s = await start({ card: '# a\u202eb\x1b[31mc\r\n\td\n', records: [{ view: { session: { id: 's1' } } }] })
+  assert.equal((await s.parse('/state')).card, '# ab[31mc\n\td\n'); s.stop()
+})

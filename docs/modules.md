@@ -119,5 +119,9 @@ that is cut short, by a full disk for example, the file can be left empty or par
 replaced is readable by its owner alone (mode 600, the host's choice); the server keeps the mode. Neither replaces a
 read-only notes file, and neither takes one that cannot be read for an empty one.
 
+A new file is made next to the old one for that, so a note needs a folder that takes a new file: where only the file
+itself may be written, the Notes tab says "note not saved: EACCES".
+
 At the start of a session the plugin removes the session records (and temporary files next to them) that were not
-written for 30 days. Notes and command files stay until you delete them.
+written for 30 days, and temporary files of that age that a note write which was killed left (`<file>.md.<id>.tmp`).
+Notes and command files stay until you delete them.

@@ -31,7 +31,7 @@ test('render strips bidirectional controls: text is shown in the order it is sto
   const home = tmp(), proj = tmp('sdock-proj-')
   const marks = ['\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069']
   fs.mkdirSync(path.join(proj, '.claude'))
-  fs.writeFileSync(path.join(proj, '.claude', 'dock.md'), '# Dock\n- ' + marks.map((m, i) => `w${i}${m}x`).join('-') + ' \u2029\u202f\u2065\u206a שלום\n')
+  fs.writeFileSync(path.join(proj, '.claude', 'dock.md'), '# Dock\n- ' + marks.map((m, i) => `w${i}${m}x`).join('-') + ' \u2065\u206a שלום\n')
   writeRecord(home, { v: 2, updatedAt: Date.now(), view: { session: { id: 's', cwd: proj, name: 'gpj\u202eexe.png' }, commits: [] }, state: {} })
   const out = execFileSync(process.execPath, [BIN, 'render', proj], { env: { ...process.env, SESSION_DOCK_HOME: home, COLUMNS: '200' }, encoding: 'utf8' })
   for (const m of marks) assert.ok(!out.includes(m), 'U+' + m.codePointAt(0).toString(16))

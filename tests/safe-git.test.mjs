@@ -696,8 +696,9 @@ test('a partial clone whose status needs a missing object: every view says "not 
   fs.rmSync(path.join(from, 'a.txt')); fs.writeFileSync(path.join(from, 'b.txt'), lines + 'more\n'); g('-C', from, 'add', '-A'); g('-C', from, 'commit', '-q', '-m', 'two')
   g('clone', '-q', '--filter=blob:none', 'file://' + from, repo)
   g('-C', repo, 'reset', '-q', '--soft', 'HEAD~1') // to see the rename, git compares with the first version of a.txt, which is not here
+  const { SAFE_ENV } = await import(path.join(ROOT, 'hooks', 'lib', 'util.js'))
   for (const [who, call] of Object.entries(CALLERS)) {
-    const r = await call(repo, { ...env })
+    const r = await call(repo, { ...env, ...(who === 'Git tab' && SAFE_ENV) }) // here the tab runs alone; in the plugin the core's ctx.run sets it
     assert.equal(r.dirty, null, who)
     assert.match(r.text, /status not read/, who); assert.doesNotMatch(r.text, /clean|Not a git repository/, who)
   }

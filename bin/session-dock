@@ -285,11 +285,15 @@ function readState(dir) {
   return allRecords().filter((r) => r.view.session.cwd === dir).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 
+// Once a window has ended nobody knows how full the next one is, until the next answer.
+const limitPercent = (r) => (r.resetsAt && Date.parse(r.resetsAt) <= Date.now() ? undefined : r.percentUsed);
 const label = (k) => ({ five_hour: '5h', seven_day: '7d' }[k] || String(k).slice(0, 7));
 const lvl = (p) => (p >= 85 ? S.red : p >= 65 ? S.yellow : S.green);
 
+// A percentage that was not read is a dash, not 0 %.
 function meter(p, w = 16) {
-  const n = Math.max(0, Math.min(100, Math.round(p ?? 0)));
+  if (!Number.isFinite(p)) return `${S.grey}${'░'.repeat(w)}${S.reset} –`;
+  const n = Math.max(0, Math.min(100, Math.round(p)));
   const f = Math.round((n / 100) * w);
   return `${lvl(n)}${'█'.repeat(f)}${S.grey}${'░'.repeat(w - f)}${S.reset} ${n}%`;
 }
@@ -326,10 +330,10 @@ function stateOverview(record, width) {
     out.push(`⎇ ${g.branch || 'detached'}${sync} · ${g.dirty ? `${g.dirty} uncommitted` : g.dirty === null ? 'status not read' : 'clean'}`);
     if (g.filterNote) out.push(...wrap(`${S.yellow}${g.filterNote}${S.reset}`, width, '  '));
   }
-  const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [label(r.kind), r.percentUsed])].filter(([, p]) => p >= 85);
+  const hot = [['context', u.contextPercent], ...(u.rateLimits || []).map((r) => [label(r.kind), limitPercent(r)])].filter(([, p]) => p >= 85);
   if (hot.length) out.push(`${esc('1;7;31')} ⚠ ${hot.map(([l, p]) => `${l} ${Math.round(p)}%`).join(' · ')} ${S.reset}`);
   out.push('', `${S.grey}context${S.reset} ${meter(u.contextPercent)}`);
-  for (const r of u.rateLimits || []) out.push(`${S.grey}${label(r.kind).padEnd(7)}${S.reset} ${meter(r.percentUsed)}`);
+  for (const r of u.rateLimits || []) out.push(`${S.grey}${label(r.kind).padEnd(7)}${S.reset} ${meter(limitPercent(r))}`);
   const spark = sparkline(ov.history);
   if (spark) out.push(`${S.grey}trend  ${S.reset} ${S.cyan}${spark}${S.reset}`);
   if (u.costUsd !== undefined) out.push(`${S.grey}cost${S.reset}    $${u.costUsd.toFixed(2)}`);

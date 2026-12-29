@@ -110,8 +110,10 @@ Two optional JSON files choose the tabs and their order:
 | `~/.claude/session-dock/notes/projects/<slug>-<hash>.md` | notes of one project (slug and hash of its root path); a `<slug>.md` from before is read until the project saves a note, and is never changed. A session that started before the update goes on with `<slug>.md` until it restarts; what it writes there does not show once the project has its own file |
 
 `session-dock serve` replaces a notes file in one step: a change that fails leaves the old notes as they were.
-The Notes tab of the plugin cannot promise that. It writes with the host's `$.fs.write`, which is not one step:
-when it is cut short, by a full disk for example, the file can be left empty or partly written. The tab also takes
-a notes file that it cannot read for an empty one.
+The plugin does the same for a notes file, for its session record and for every `ctx.writeFile`, with the host's
+`$.fs.rename` (Claude Code 2.1.333 or later). On an older host it writes with `$.fs.write`, which is not one step: when
+that is cut short, by a full disk for example, the file can be left empty or partly written. A file the plugin has
+replaced is readable by its owner alone (mode 600, the host's choice); the server keeps the mode. Neither replaces a
+read-only notes file, and neither takes one that cannot be read for an empty one.
 
 State files older than a few weeks are not pruned automatically; delete them by hand.

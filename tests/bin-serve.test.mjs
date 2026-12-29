@@ -279,7 +279,8 @@ async function failing(port) {
   const child = spawn(process.execPath, [BIN, 'serve', ROOT], { env: { ...process.env, SESSION_DOCK_HOME: '/nonexistent', SESSION_DOCK_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
   servers.push(child)
   let out = '', err = ''
-  child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { err += d })
+  child.stdout.on('data', (d) => { out += d; child.kill() }) // it listens after all: end it, or the test waits for ever
+  child.stderr.on('data', (d) => { err += d })
   const code = await new Promise((resolve) => child.once('close', resolve))
   return { code, out, err }
 }

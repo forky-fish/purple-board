@@ -31,3 +31,27 @@ test('a throwing render shows an error line, keeps the process alive and recover
     child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(PROJ, { recursive: true, force: true })
   }
 })
+
+test('a burst of changes is drawn once, not once per event', async () => {
+  const home = tmp(); PROJ = tmp('sdock-proj-')
+  const card = path.join(PROJ, '.claude', 'dock.md')
+  fs.mkdirSync(path.dirname(card)); fs.writeFileSync(card, '# One\n')
+  writeRecord(home, rec(1.5))
+  const child = spawn(process.execPath, [BIN, 'watch', PROJ], { env: { ...process.env, SESSION_DOCK_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let out = ''
+  child.stdout.on('data', (c) => { out += c })
+  const until = async (what, ok) => { const end = Date.now() + 15000; while (!ok()) { assert.ok(Date.now() < end, 'timed out: ' + what); await sleep(20) } }
+  const draws = () => out.split('\x1b[2J').length - 1
+  try {
+    await until('first draw', () => draws() >= 1)
+    await sleep(300) // the watcher starts right after the first draw
+    const before = draws()
+    for (let i = 1; i <= 10; i++) fs.writeFileSync(card, '# Change ' + i + '\n')
+    await until('the last change', () => /CHANGE 10/.test(out))
+    await sleep(500) // time for the draws the other events asked for
+    const extra = draws() - before
+    assert.ok(extra >= 1 && extra <= 2, extra + ' draws for ten changes') // 2: the 5 s tick can fall into the wait
+  } finally {
+    child.kill(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(PROJ, { recursive: true, force: true })
+  }
+})

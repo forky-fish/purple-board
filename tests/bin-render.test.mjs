@@ -298,9 +298,9 @@ test('PBq1229b-8: a card that is no regular file does not hold up the view', () 
 })
 
 test('PBq1229b-16: a table keeps the rows that begin with an option; only the line below the head is left out', () => {
-  const p = project('| Flag | Does |\n|:--|--:|\n| --watch | draws again |\n| -- | ends the options |\n| -v | version |\n\n| Name | Use | Note |\n| -- | :-: | - |\n| --jobs | N | -- |\n| -- | -- | -- |\n')
+  const p = project('| Flag | Does |\n|:--|--:|\n| --watch | draws again |\n| -- | ends the options |\n| -v | version |\n\n| Name | Use | Note |\n| -- | :-: | - |\n| --jobs | N | -- |\n| -- | -- | -- |\n\n| Option | Effect |\n| --again | re-draws |\n')
   const lines = p.render().text.split('\n').map((l) => l.trim())
-  for (const l of ['--watch: draws again', '--: ends the options', '-v: version', 'Name: --jobs', 'Note: --']) assert.ok(lines.includes(l), l)
+  for (const l of ['--watch: draws again', '--: ends the options', '-v: version', '--again: re-draws', 'Name: --jobs', 'Note: --']) assert.ok(lines.includes(l), l)
   assert.equal(lines.filter((l) => l === 'Name: --').length, 1) // a row of dashes further down is a row
   assert.ok(!lines.some((l) => /:-|-:|Name: :|^:?-+:?: /.test(l) && l !== '--: ends the options'), lines.join('\n'))
   p.cleanup()

@@ -36,7 +36,8 @@ function open(tab = 'overview') {
   const take = (url, method = 'GET') => { const i = requests.findIndex((r) => r.url === url && r.method === method); assert.ok(i >= 0, `no ${method} ${url} is waiting`); return requests.splice(i, 1)[0] }
   return {
     nodes, writes, alerts, requests,
-    text: () => nodes.app.innerHTML,
+    text: () => nodes.app.innerHTML + ['ov', 'cd', 'up'].map((id) => (nodes.app.innerHTML.includes(` id="${id}"`) ? nodes[id].innerHTML : '')).join(''),
+    drawn: () => ['app', 'ov', 'cd'].reduce((n, id) => n + (writes[id] || 0), 0),
     list: () => nodes.nl?.innerHTML ?? nodes.app.innerHTML,
     warning: () => (nodes.off && !nodes.off.hidden ? nodes.off.textContent || '(an empty box)' : ''),
     poll: async () => { poll(); await settle() },
@@ -92,9 +93,9 @@ test('a poll without news leaves the page alone; news are drawn', async () => {
     ['sessions', '/sessions', { rows: [] }, { rows: [{ id: 'i', status: 'idle', name: 'new', project: 'p', model: 'm', updatedAt: Date.now() }] }, 'new'],
     ['artifacts', '/artifacts', art('one'), art('two'), 'two'],
   ]) {
-    const p = open(tab); await p.answer(url, a); const n = p.writes.app
-    await p.poll(); await p.answer(url, a); assert.equal(p.writes.app, n, tab)
-    await p.poll(); await p.answer(url, b); assert.ok(p.text().includes(want), tab); assert.equal(p.writes.app, n + 1, tab)
+    const p = open(tab); await p.answer(url, a); const n = p.drawn()
+    await p.poll(); await p.answer(url, a); assert.equal(p.drawn(), n, tab)
+    await p.poll(); await p.answer(url, b); assert.ok(p.text().includes(want), tab); assert.equal(p.drawn(), n + 1, tab)
   }
 })
 
@@ -145,6 +146,7 @@ test('a reset that did not reach the dock says so', async () => {
   p.nodes.reset.onclick(); await settle(); await p.fail('/reset', 'POST'); assert.deepEqual(p.alerts, ['Not reset: the dock does not answer'])
   p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 404 }); assert.deepEqual(p.alerts.slice(1), ['Not reset: the dock has no record of this session'])
   p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 409 }); assert.equal(p.alerts.at(-1), 'Not reset: this session has ended') // PBq1229b-18
+  p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 500 }); assert.equal(p.alerts.at(-1), 'Not reset: HTTP 500')
 })
 
 test('reset names the session that is shown, also when a poll changed only that', async () => {
@@ -153,4 +155,14 @@ test('reset names the session that is shown, also when a poll changed only that'
   const asked = async () => { p.nodes.reset.onclick(); await settle(); const { body } = p.requests.find((r) => r.url === '/reset'); await p.answer('/reset', null, { method: 'POST', status: 204 }); return JSON.parse(body) }
   assert.deepEqual(await asked(), { session: 'one' }); await p.later(); await p.answer('/state', of('two')); assert.equal(p.text(), drawn)
   assert.deepEqual(await asked(), { session: 'two' })
+})
+
+test('PBq1229b-19: the card is written only when its text is another one, whatever else changes', async () => {
+  const p = open(), of = (percent, card, ago = 0) => ({ ...state(), updatedAt: Date.now() - ago, card, view: { ...state().view, usage: { contextPercent: percent } } })
+  await p.answer('/state', of(10, '| a |')); const node = p.nodes.cd; assert.match(p.text(), /10%[^]*<h2>Card<\/h2>[^]*<table>[^]*updated just now/); assert.equal(p.writes.cd, 1)
+  await p.poll(); await p.answer('/state', of(20, '| a |', 120000)); assert.match(p.text(), /20%[^]*updated 2 min ago/); assert.equal(p.writes.cd, 1); assert.equal(p.nodes.cd, node)
+  await p.poll(); await p.answer('/state', of(20, '| b |', 120000)); assert.match(p.text(), /<th>b<\/th>/); assert.equal(p.writes.cd, 2)
+  await p.poll(); await p.answer('/state', of(20, '', 120000)); assert.doesNotMatch(p.text(), /Card|<table>/)
+  await p.poll(); await p.answer('/state', of(20, '| b |', 120000)); await p.press({ t: 'sessions' }); await p.answer('/sessions', { rows: [] }); assert.doesNotMatch(p.text(), /Card/)
+  await p.press({ t: 'overview' }); await p.answer('/state', of(20, '| b |', 120000)); assert.match(p.text(), /20%[^]*<th>b<\/th>[^]*updated/); assert.equal(typeof p.nodes.reset.onclick, 'function') // back in the tab: all of it again
 })

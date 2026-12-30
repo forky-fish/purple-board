@@ -276,12 +276,21 @@ function allRecords(maxAgeMs = RECENT_MS) {
   return out;
 }
 
-// The session this view shows: the chosen one, else the newest whose cwd is dir.
+const realPath = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+
+// The newest record of this folder. A link to the folder is the same one; a folder that is gone goes by its name.
+function newestIn(dir) {
+  const real = realPath(dir);
+  const same = ({ cwd }) => cwd === dir || (real !== null && path.isAbsolute(String(cwd)) && realPath(cwd) === real);
+  return allRecords().filter((r) => same(r.view.session)).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+}
+
+// The session this view shows: the chosen one, else the newest of this folder.
 function readState(dir) {
   if (wantedSession) { // an explicitly chosen session is found whatever its age
     return allRecords(Infinity).find((r) => r.view.session.id === wantedSession) || null;
   }
-  return allRecords().filter((r) => r.view.session.cwd === dir).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+  return newestIn(dir);
 }
 
 // Once a window has ended nobody knows how full the next one is, until the next answer.
@@ -462,10 +471,10 @@ function serve(dir) {
       return json(200, record ? { ...record, card: clean(card.text ?? card.refused ?? '') } : {});
     }
     if (url === '/sessions') return json(200, { rows: sessionRows(), current: (readState(dir) || { view: { session: {} } }).view.session.id });
-    if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(dir));
+    if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(notesRoot(dir)));
     if (url === '/notes' && req.method === 'POST') return readBody(req, (body) => {
-      try { changeNotes(dir, body); } catch (e) { return json(500, { error: e.message }); }
-      json(200, notesPayload(dir));
+      try { changeNotes(notesRoot(dir), body); } catch (e) { return json(500, { error: e.message }); }
+      json(200, notesPayload(notesRoot(dir)));
     });
     if (url === '/artifacts') return json(200, { items: artifactItems(readState(dir)).map((i) => ({ ...i, html: /\.html?$/i.test(i.file_path || '') && fs.existsSync(i.file_path || '') })) });
     if (url === '/artifact-file') {
@@ -497,6 +506,8 @@ function pathHash(root) {
   for (const c of String(root).replace(/\/+$/, '').split('')) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 }
+// The plugin names the file after the folder as its session has it, which can be the other side of a link.
+const notesRoot = (dir) => newestIn(dir)?.view.session.cwd ?? realPath(dir) ?? dir;
 const notesFile = (dir, scope) => path.join(HOME_DIR, 'notes', scope === 'global' ? 'global.md' : path.join('projects', `${slug(dir)}-${pathHash(dir)}.md`));
 // The project's file from before the hash of the path: read while there is no file of its own, never written.
 const oldNotesFile = (dir) => path.join(HOME_DIR, 'notes', 'projects', `${slug(dir)}.md`);

@@ -361,7 +361,7 @@ test('ui.render: a throwing tab shows an error line; pressing a tab or reload re
 })
 
 test('resize: the pane is closed and opened again with the size', async () => {
-  const t = await boot({ gitAnswers: { ...GIT, 'rev-parse --show-toplevel': '/proj' }, files: { '/proj/.git/HEAD': 'ref: refs/heads/main\n' } })
+  const t = await boot({ gitAnswers: { ...GIT, 'rev-parse --show-toplevel --show-prefix': '/proj' }, files: { '/proj/.git/HEAD': 'ref: refs/heads/main\n' } })
   await t.fire('session.start', {})
   // reach the context through the git tab's graph button, which resizes
   const real = t.api.$.process.run

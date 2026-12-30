@@ -102,7 +102,14 @@ process.on('exit', () => { for (const p of leaders) killGroup(p); for (const w o
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code))
 const MAX_OUTPUT = 64 * 1024 * 1024
 // What the tests write to the temporary folder stays beside the copy they run in, and goes before the next run and with the copy.
-const emptyTmp = (work) => { const dir = join(dirname(work), 'tmp'); remove(dir); mkdirSync(dir, { recursive: true }); return dir }
+let named = false
+const emptyTmp = (work) => {
+  const dir = join(dirname(work), 'tmp')
+  remove(dir)
+  if (!named && existsSync(dir)) { named = true; console.error(`not emptied, the next runs start with what is left: ${dir}`) }
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
 const run = (work, limitMs) => new Promise((done) => {
   const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...testFiles], { cwd: work, env: { ...env, TMPDIR: emptyTmp(work) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   if (child.pid) leaders.add(child.pid)

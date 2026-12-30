@@ -93,6 +93,21 @@ test('PBq1229b-15: a read-only folder that the tests leave does not end the run 
   assert.deepEqual([fs.readdirSync(base), fs.readFileSync(seen, 'utf8')], [[], '0\n0\n0\n0\n'])
 })
 
+test('PBq1229b-21: a temporary folder that cannot be emptied is named once, and the run goes on', (t) => {
+  const dir = tmp(t), base = tmp(t), hook = path.join(tmp(t), 'hook.cjs')
+  project(dir, `import fs from 'node:fs'\nfs.mkdirSync(process.env.TMPDIR + '/' + (process.env.LEAVE || 'plain'), { recursive: true })`)
+  // an own folder can always be removed, so here the calls refuse one name, and a folder that holds it
+  fs.writeFileSync(hook, `const fs = require('fs'), path = require('path')
+    for (const name of ['rmSync', 'rmdirSync']) { const real = fs[name]; fs[name] = (at, ...rest) => { if (path.basename(at) === 'stuck' || fs.existsSync(at + '/stuck')) throw new Error('refused'); return real(at, ...rest) } }`)
+  const NODE_OPTIONS = `--require ${hook}`
+  for (const jobs of ['1', '2']) {
+    const r = run(dir, ['a.mjs', '--jobs', jobs], { TMPDIR: base, NODE_OPTIONS, LEAVE: 'stuck' })
+    assert.equal(r.status, 0, r.err); assert.match(r.out, /a\.mjs: 2 mutants, 2 killed, 0 survived, 0 timeout/)
+    assert.match(r.err, /^not emptied, the next runs start with what is left: (\/[^\n]*\/tmp)\n$/); assert.ok(r.err.includes(base + '/sd-mutate-'))
+  }
+  assert.equal(run(dir, ['a.mjs', '--jobs', '1'], { TMPDIR: base, NODE_OPTIONS }).err, '') // nothing left, nothing said
+})
+
 test('PBq1229b-15: the folder of a killed run goes at a later start, when it is old and its process is gone', async (t) => {
   const dir = tmp(t), base = tmp(t); project(dir)
   const env = { ...process.env, TMPDIR: base }; delete env.NODE_TEST_CONTEXT

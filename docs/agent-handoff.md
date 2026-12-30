@@ -31,18 +31,19 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-30, night)
 
-Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 and -22 are new.
-Merged: #12-#55 (`main` `48d339d`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
+Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -24 are built, -25 is free.
+Merged: #12-#55, #58 (`main` `0dedc59`). All runs in heavy-run, `pb-q1229b-` before each name; logs, scripts and texts in
+`/tmp/claude-1000/s/787149332299/scratchpad/tools`. Nothing of this session is running or waiting in the queue.
 
 | PR | Line | Head | State |
 |---|---|---|---|
-| #56 | -21 | `a077a8e` | in review, `gate21b` green (in `bwrap`) |
-| #57 | -22 | `a2bd1a8` | C1 of brain:7 (notes after a day) and two test cases are locally in `7021c54`; push when `gate22d` is green, numbers into `pb22.md` and to brain:7 |
-| #58 | -24 | `806cacc` | in review, `gate24` green (358/358, 10/10) |
-| #59 | -23 | `3955099` | in review, `gate23b` green (356/356, 11/11), compared in Firefox |
+| #56 | -21 | `a077a8e` | with review-win (brain:3); `gate21b` green |
+| #57 | -22 | `7021c54` | with brain:7, C1 is fixed; `gate22d` green (361/361, 17/17) |
+| #59 | -23 | `3955099` | with brain:8; `gate23b` green (356/356, 11/11), compared in Firefox |
 
-- brain:1: after -22, -23 and -24 start no new block; handoff, then READY. The red commits run in their own job `red` (`redrun.sh`), the gates (`gatemerge.sh`) hold no failure marker.
-- PBq1229b-25 is free (register line merged): an unstable test in `tests/mutate-cli.test.mjs`, FT-28. First line of the next block.
+- The three have no conflict with `main` or each other. brain:1 merges, any order. Worktrees left: `pbq1229b-21`, `-22`, `-23`.
+- Next block: PBq1229b-25, an unstable test in `tests/mutate-cli.test.mjs` (FT-28 in the orchestrator's `docs/flaky-tests.md`).
+- Gates: `gatemerge.sh <ref> <mutants.json>` for suite and mutants, `redrun.sh` for the red commits in a job of their own. A red run inside a gate makes heavy-run call it suspect, and the merge check stops there.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

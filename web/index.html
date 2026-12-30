@@ -109,6 +109,6 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  ${s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:''}
  <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`))$('reset').onclick=reset}
 let sid; // the session that is shown
-async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session:sid})});if(r.ok){setTimeout(draw,1500);return}why=r.status===404?'the dock has no record of this session':'HTTP '+r.status}catch{}alert('Not reset: '+why)}
+async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session:sid})});if(r.ok){setTimeout(draw,1500);return}why={404:'the dock has no record of this session',409:'this session has ended'}[r.status]||'HTTP '+r.status}catch{}alert('Not reset: '+why)}
 drawTabs();draw();setInterval(draw,3000);
 </script></body></html>

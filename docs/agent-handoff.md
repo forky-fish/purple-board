@@ -41,7 +41,7 @@ Merged: #12-#55 (`main` `48d339d`). All runs in heavy-run, `pb-q1229b-` before e
 | #58 | -24 | `806cacc` | in review, `gate24` green (358/358, 10/10); the number of the red commit from `red` is missing in `pb24.md` |
 
 - brain:1: after -22, -23 and -24 start no new block; handoff, then READY. The red commits run in their own job `red` (`redrun.sh`), the gates (`gatemerge.sh`) hold no failure marker.
-- PBq1229b-23 (worktree `pbq1229b-23`, red `a503b75`, local, `gate23`, comparison in Firefox `look23`) is built, PR when green. purple-orchestrator #968 (their register lines) is merged.
+- PBq1229b-23 (worktree `pbq1229b-23`, red `a503b75`, change `3955099`, local) is built; PR when `gate23b` is green and the picture of `look23b` (`scratchpad/look23/new.png`) is looked at. Text `pb23.md`. purple-orchestrator #968 (their register lines) is merged.
 - purple-orchestrator #975 (worktree `pb-orch-q1229b9`): register line -25 and FT-28, an unstable test in `tests/mutate-cli.test.mjs` (review-win). Build it in the next block.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 

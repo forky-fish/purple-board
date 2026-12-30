@@ -3,11 +3,12 @@
 Goal: work off the free audit lines of purple-board, one pull request each.
 
 ## Now
-Block done, READY. Merged: #12-#55, #58. In review: #56 (-21), #57 (-22), #59 (-23).
+Block done, READY. Merged: #12-#59 (lines -1 to -24). Review of purple-management-assistant #705: bedingt, two small conditions.
 
 ## Waiting for
-- review of #11, #56, #57, #59; brain:1 merges
+- pma: new head of #705, then a delta review
+- review of #11 (this handoff)
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then PBq1229b-25 (unstable test in `tests/mutate-cli.test.mjs`).
+PBq1229b-25 (unstable test in `tests/mutate-cli.test.mjs`).

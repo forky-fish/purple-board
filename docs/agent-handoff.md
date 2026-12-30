@@ -32,16 +32,10 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-30, night)
 
 Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -24 are built, -25 is free.
-Merged: #12-#55, #58 (`main` `0dedc59`). All runs in heavy-run, `pb-q1229b-` before each name; logs, scripts and texts in
-`/tmp/claude-1000/s/787149332299/scratchpad/tools`. Nothing of this session is running or waiting in the queue.
+Merged: #12-#59 (`main` `3578c5e`). All runs in heavy-run, `pb-q1229b-` before each name; logs, scripts and texts in
+`/tmp/claude-1000/s/787149332299/scratchpad/tools`. Nothing of this session is running or waiting in the queue, no worktree is left.
 
-| PR | Line | Head | State |
-|---|---|---|---|
-| #56 | -21 | `a077a8e` | with review-win (brain:3); `gate21b` green |
-| #57 | -22 | `7021c54` | with brain:7, C1 is fixed; `gate22d` green (361/361, 17/17) |
-| #59 | -23 | `3955099` | with brain:8; `gate23b` green (356/356, 11/11), compared in Firefox |
-
-- The three have no conflict with `main` or each other. brain:1 merges, any order. Worktrees left: `pbq1229b-21`, `-22`, `-23`.
+- Review of purple-management-assistant #705 (`c0b3c610`): bedingt, Part P1230-062724-p3.7, two small conditions. A new head needs a delta review; probe and mutants are in `~/Workspaces/.heavy-logs/rv-pma705-pb/`.
 - Next block: PBq1229b-25, an unstable test in `tests/mutate-cli.test.mjs` (FT-28 in the orchestrator's `docs/flaky-tests.md`).
 - Gates: `gatemerge.sh <ref> <mutants.json>` for suite and mutants, `redrun.sh` for the red commits in a job of their own. A red run inside a gate makes heavy-run call it suspect, and the merge check stops there.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.

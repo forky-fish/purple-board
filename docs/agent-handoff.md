@@ -41,7 +41,7 @@ Merged: #12-#53, #55 (`main` `fa8a55b`). All runs in heavy-run, `pb-q1229b-` bef
 
 - Merge order (brain:1): #54 and #56 are free.
 - PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `a2bd1a8`, local, `gate22b`, text `pb22.md`): PR when green.
-- purple-orchestrator #968 (worktree `pb-orch-q1229b8`): register lines -23 and -24, notes of the reviews of #52, #53 and #55. Free to build when merged.
+- PBq1229b-23 (worktree `pbq1229b-23`, red `a503b75`, local, `gate23`, comparison in Firefox `look23`) and PBq1229b-24 (worktree `pbq1229b-24`, red `55de841`, change `806cacc`, local, `gate24`): built, PRs when green. purple-orchestrator #968 (their register lines) is merged.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

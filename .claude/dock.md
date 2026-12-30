@@ -7,8 +7,8 @@ Merged: #12-#53, #55, purple-orchestrator #904, #937, #955, #957, #961 (lines -1
 
 ## Waiting for
 - brain:7: verdict on #54 (`b2d6141`)
-- review of purple-orchestrator #968 and of #11, #54, #56
+- review of #11, #54, #56
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Pull request of -22 when `gate22b` is green; then -23 and -24; report `gate17z1` and `gate17z2` to brain:7 (#54), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.
+Pull request of -22 when `gate22b` is green; the same for -23 (`gate23`) and -24 (`gate24`); report `gate17z1` and `gate17z2` to brain:7 (#54), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.

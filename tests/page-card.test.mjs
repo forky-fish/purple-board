@@ -28,6 +28,7 @@ test('page card: what is in a cell is escaped, and code and bold work there', as
 
 test('page card: only the line below the head is left out of a table', async () => {
   assert.equal(await drawn('| a | b |\n| --watch | -- |\n| -- | -- |\n| - | x |'), '<table><tr><th>a</th><th>b</th></tr><tr><td><span class="nb">--watch</span></td><td>--</td></tr><tr><td>--</td><td>--</td></tr><tr><td>-</td><td>x</td></tr></table>')
+  assert.match(await drawn('| a | b |\n| --watch | re-draws |'), /re-draws/) // no line of dashes: it stays
   assert.equal(await drawn('| only |'), '<table><tr><th>only</th></tr></table>')
 })
 

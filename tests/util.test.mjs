@@ -197,6 +197,29 @@ test('PBq1229b-20: UTF-8 read as Latin-1 keeps its text: a later byte of a chara
   assert.equal(u.printable('a\x9dtitle\x9cb'), 'ab'); assert.equal(u.printable('\xc3\x9f\x9b31mx'), '\xc3x') // a sequence after a whole character
 })
 
+test('PBq1229b-24: every kind of character opens nothing with its later bytes', () => {
+  const wrong = (text) => Buffer.from(text).toString('latin1')
+  for (const c of ['ў', 'ߟ', 'អ', '🤠']) { // two bytes from U+03C0 on, to the last lead byte; the second byte of three and of four
+    const text = wrong(c + ' dann Übung'); assert.equal(u.printable(text), text.replace(/[\x80-\x9f]/g, ''), c)
+  }
+})
+
+test('PBq1229b-24: a title that was decoded wrongly goes whole', () => {
+  const wrong = (text) => Buffer.from(text).toString('latin1')
+  for (const title of ['Straße 1', 'Übung', 'Wort” 2', 'x 😝 y', 'ў អ 🤠', 'Ü']) for (const open of ['\x1b]', '\x1bP', '\x1bk', '\x9d', '\x90']) for (const end of ['\x1b\\', '\x07', '\x9c']) {
+    assert.equal(u.printable(`a${open}0;${wrong(title)}${end}b`), 'ab', JSON.stringify([title, open, end]))
+  }
+})
+
+test('PBq1229b-24: what ended a string before still ends it', () => {
+  for (const open of ['\x1b]', '\x9d']) {
+    assert.equal(u.printable(`a${open}0;title\x9c rest\x07`), 'a rest')
+    assert.equal(u.printable(`a${open}0;Gruß\x9c rest`), 'a rest', 'decoded well, with an end of one character') // reads like one character of two bytes; no other end follows
+  }
+  const long = Buffer.from('ä'.repeat(5000)).toString('latin1')
+  assert.equal(u.printable(`a\x1b]0;${long}\nb`), 'a\nb'); assert.equal(u.printable(`a\x9d${long}\nb`), `a${long}\nb`) // no end: the line at most, and at once
+})
+
 test('PBq1229b-20: an end on its own and a screen title leave nothing', () => {
   const E = '\x1b', ST = E + '\\'
   for (const [text, want] of [

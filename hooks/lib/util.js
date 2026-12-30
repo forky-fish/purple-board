@@ -101,16 +101,22 @@ export async function gitStatus(run, count, args) {
 // PBq1229b-7: the host refuses the whole tree, and with it the pane, when one text of it holds a control character other
 // than tab, line feed and carriage return. Texts come from files, commands, commits and titles, so the constructors that
 // the modules get clean every text on its way out. A terminal sequence goes as a whole, not only its ESC.
+// The text of a string (title, link) goes to its end. UTF-8 that was read as Latin-1 can hold what looks like an end or an
+// opener of one character, as the second to fourth byte of a character: while a real end follows, those bytes are text.
+const CHAR = /[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}/.source
+const PLAIN = /[^\x07\x1b\x80-\x9f\r\n]/.source
+const TEXT = `(?:${CHAR}|(?!${CHAR})${PLAIN})*` // one way to read each text, so a long one without an end costs no time
+const END = /(?:\x07|\x1b\\|\x9c)/.source
+const ALONE = /(?<![\xc2-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf4][\x80-\xbf]{0,2})/.source // not a later byte of such a character
 const SEQUENCE = new RegExp([
   /\x1b\[[0-?]*[ -/]*[@-~]/, // CSI: colour, cursor
-  /\x1b[\]PX^_k][^\x07\x1b\x80-\x9f\r\n]*(?:\x1b\\)?/, // title (k: that of screen), link and other strings; one without an end takes its line at most (CONTROL takes the ends of one character)
+  `\\x1b[\\]PX^_k](?:${TEXT}${END}|${PLAIN}*)`, // title (k: that of screen), link and other strings; one without an end takes its line at most
   /\x1b[ -/]+[0-~]/, // character set
   /\x1b[0-?DEHMNOZ\\cno|}~]/, // one character: save the cursor, reset, the end of a string that was cut short
-  // The same in one character. UTF-8 that was read as Latin-1 holds these too, as the second to fourth byte of a character:
-  // there it opens nothing. Elsewhere only a whole sequence goes.
-  /(?<![\xc2-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf4][\x80-\xbf]{0,2})\x9b[0-?]+[ -/]*[@-~]/,
-  /(?<![\xc2-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf4][\x80-\xbf]{0,2})[\x9d\x90\x98\x9e\x9f][^\x07\x1b\x80-\x9f\r\n]*(?:\x07|\x1b\\|\x9c)/,
-].map((r) => r.source).join('|'), 'g')
+  // The same in one character; here only a whole sequence goes.
+  ALONE + /\x9b[0-?]+[ -/]*[@-~]/.source,
+  `${ALONE}[\\x9d\\x90\\x98\\x9e\\x9f](?:${TEXT}|${PLAIN}*)${END}`,
+].map((r) => r.source ?? r).join('|'), 'g')
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g
 export const printable = (v) => (typeof v === 'string' ? v.replace(SEQUENCE, '').replace(CONTROL, '') : v)
 

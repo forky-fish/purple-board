@@ -1091,3 +1091,19 @@ test('PBq1229b-17: after a late call the old session still takes over what anoth
   t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(rec))
   t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['theirs.js'])
 })
+
+test('PBq1229b-17: a Reset from the page waits for a change of the folder that began while its command was read', async () => {
+  const t = await moving(), run = t.api.$.process.run, read = t.api.$.fs.read; let go, late, on, armed = false
+  t.api.$.process.run = async (argv, o) => {
+    const line = argv.join(' ')
+    if (o.cwd === '/other' && line.includes('rev-parse --verify')) { await new Promise((r) => { go = r }); return { exitCode: 128, stdout: '' } }
+    if (armed && o.cwd === '/proj' && line.includes('rev-parse --short HEAD')) await new Promise((r) => { late = r }) // asked in the old folder, it would take longer than the change
+    return run(argv, o)
+  }
+  const file = '/h/.claude/session-dock/cmd/sid.json'; t.api.fs.set(file, JSON.stringify({ reset: Date.now() + 1000 }))
+  t.api.$.fs.read = async (p) => { if (p === file) await new Promise((r) => { on = r }); return read(p) }
+  const tick = t.api.log.timers[0].fn(); await settle(); assert.ok(on) // the timer has asked for the session and reads the command
+  t.api.state.root = '/other'; const change = pane(t); await settle(); assert.ok(go)
+  armed = true; on(); await settle(); go(); await settle(); late?.(); await change; await tick; await settle(); await turn(t, 'two')
+  assert.equal(late, undefined); assert.equal(recordOf(t.api, 'sid').state.head, 'def5678')
+})

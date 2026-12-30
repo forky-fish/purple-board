@@ -35,7 +35,7 @@ Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple
 Merged: #12-#59 (`main` `3578c5e`). All runs in heavy-run, `pb-q1229b-` before each name; logs, scripts and texts in
 `/tmp/claude-1000/s/787149332299/scratchpad/tools`. Nothing of this session is running or waiting in the queue, no worktree is left.
 
-- Review of purple-management-assistant #705 (`c0b3c610`): bedingt, Part P1230-062724-p3.7, two small conditions. A new head needs a delta review; probe and mutants are in `~/Workspaces/.heavy-logs/rv-pma705-pb/`.
+- Delta review of purple-management-assistant #705 (`398e2adb`, claimed): both conditions of Part P1230-062724-p3.7 are met in the code, read. Own run `rv-pma705d-pb` (`~/Workspaces/.heavy-logs/rv-pma705-pb/d/job.log`). Open: the author's gate `pma-pg5c` (end about 07:45). When both are green: Part ja with "Supersedes: P1230-062724-p3.7", "C1 met", "C2 met" (form: `part.md` one folder up), part-lint, premerge-check with `PRQ_FILE=<text>`, `VERDICT_REPO=~/Workspaces/purple-orchestrator verdict.sh`, PASS to brain:1.
 - Next block: PBq1229b-25, an unstable test in `tests/mutate-cli.test.mjs` (FT-28 in the orchestrator's `docs/flaky-tests.md`).
 - Gates: `gatemerge.sh <ref> <mutants.json>` for suite and mutants, `redrun.sh` for the red commits in a job of their own. A red run inside a gate makes heavy-run call it suspect, and the merge check stops there.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.

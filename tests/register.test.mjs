@@ -1032,11 +1032,13 @@ test('PBq1229b-17: a tool call counts in the session it began in, also when it e
 })
 
 test('PBq1229b-17: a tool call after which the folder is another one still counts, and the dock follows', async () => {
-  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
-  const hook = t.handlers.find((h) => h.event === 'tool.call').fn; let at
-  const { overview } = t.mod.BUILTIN, real = overview.event; overview.event = (ctx, ev) => { if (ev.type === 'tool') at = ctx.root; return real(ctx, ev) }
-  try { await hook(t.api.$, TOOL, async () => { t.api.state.root = '/other'; return {} }) } finally { overview.event = real }
-  await t.fire('session.end'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['/proj/a.js']); assert.equal(at, '/other')
+  for (const late of [false, true]) { // the folder moves before and after the question for the session is answered
+    const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+    const hook = t.handlers.find((h) => h.event === 'tool.call').fn; let at
+    const { overview } = t.mod.BUILTIN, real = overview.event; overview.event = (ctx, ev) => { if (ev.type === 'tool') at = ctx.root; return real(ctx, ev) }
+    try { await hook(t.api.$, TOOL, async () => { if (late) await settle(); t.api.state.root = '/other'; return {} }) } finally { overview.event = real }
+    await t.fire('session.end'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['/proj/a.js'], 'late: ' + late); assert.equal(at, '/other', 'late: ' + late)
+  }
 })
 
 test('PBq1229b-17: the question for the session neither stops nor delays a tool', async () => {

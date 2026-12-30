@@ -124,4 +124,5 @@ itself may be written, the Notes tab says "note not saved: EACCES".
 
 At the start of a session the plugin removes the session records (and temporary files next to them) that were not
 written for 30 days, and temporary files of that age that a note write which was killed left (`<file>.md.<id>.tmp`).
+Where a notes file is a link, such a rest lies next to the file it points to, and stays there.
 Notes and command files stay until you delete them.

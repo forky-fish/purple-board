@@ -15,7 +15,8 @@ const root = '/p/my_app'
 
 function fakeFs(host, home) {
   // what changes a file stays in the folder of the test, whatever the code asks for
-  const own = (p) => { if (!path.resolve(p).startsWith(home + path.sep)) throw new Error('outside the test: ' + p) }
+  const homes = [home, fs.realpathSync(home)] // the code writes to the path as given and to the real one
+  const own = (p) => { if (!homes.some((h) => path.resolve(p).startsWith(h + path.sep))) throw new Error('outside the test: ' + p) }
   const call = (name, p, fn) => { if (['write', 'remove', 'rename'].includes(name)) own(p); try { return fn() } catch (e) { throw new Error(`session-dock: $.fs.${name}(${p}) failed: ${e.code}`) } }
   const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text, { mode: 0o600 }) }
   return {
@@ -46,8 +47,9 @@ function fakeFs(host, home) {
 
 // The real core with an open pane on the Notes tab.
 async function plugin(t, host = {}) {
-  const home = tmp(), dir = path.join(home, '.claude', 'session-dock')
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const real = tmp(), home = path.join(tmp(), 'link'), dir = path.join(home, '.claude', 'session-dock')
+  fs.symlinkSync(real, home) // as on macOS, where the temporary folder is behind a link
+  t.after(() => fs.rmSync(real, { recursive: true, force: true }))
   const at = (file) => path.join(dir, file)
   const files = { project: notePath({ dir, root }, 'project'), global: notePath({ dir, root }, 'global'), old: at(`notes/projects/${slug(root)}.md`), record: at('sessions/sid.json') }
   fs.mkdirSync(path.dirname(files.project), { recursive: true }); fs.mkdirSync(at('sessions'))

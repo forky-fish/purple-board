@@ -331,9 +331,10 @@ async function save($, c, force) {
   if (ctx !== c && ctx?.sessionId === c.sessionId) return // late work for a record that was opened again meanwhile
   const now = Date.now()
   if (!force && now - c.lastSaved < SAVE_EVERY_MS) return
-  c.lastSaved = now
+  // The dock shows the newest record of the folder: late work for a session that is over keeps the time of its last save.
+  if (ctx === c || !c.lastSaved) c.lastSaved = now
   try {
-    const record = { v: 2, updatedAt: now, state: c.state, view: c.view }
+    const record = { v: 2, updatedAt: c.lastSaved, state: c.state, view: c.view }
     await replaceFile($, c.dir + '/sessions/' + c.sessionId + '.json', JSON.stringify(record, null, 1))
   } catch { /* the dock never breaks a session */ }
 }

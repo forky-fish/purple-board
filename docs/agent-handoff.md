@@ -36,7 +36,7 @@ Merged: #12-#53, #55 (`main` `fa8a55b`). All runs in heavy-run, `pb-q1229b-` bef
 
 | PR | Line | Head | State |
 |---|---|---|---|
-| #54 | -17 | `b2d6141` | C1 of brain:7 and `main` are in; `gate17z1` and `gate17z2` run on it: numbers into `pb17.md` and to brain:7 |
+| #54 | -17 | `b2d6141` | C1 of brain:7 and `main` are in, `gate17z1` and `gate17z2` green (355/355, 21/21), reported to brain:7 |
 | #56 | -21 | `a077a8e` | in review, `gate21b` green (in `bwrap`) |
 
 - Merge order (brain:1): #54 and #56 are free.

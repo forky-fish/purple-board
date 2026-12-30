@@ -43,7 +43,7 @@ Merged: #12-#51 (`main` `70a711c`). All runs in heavy-run, `pb-q1229b-` before e
 
 - Merge order (brain:1): #52, #53, #55, #54.
 - PBq1229b-21 (worktree `pbq1229b-21`, red `552f3f5`, change `a077a8e`, local, `gate21b` runs in `bwrap`, text `pb21.md`) and PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `4759073`, local, `gate22`, text `pb22.md`): PRs when green.
-- Register line -23 to write (note of brain:8 on #55): in a narrow window a list number of four digits or more loses its first digit on the left (12345. reads 2345.). `ol` needs a padding that follows the longest number; look at it in Firefox.
+- purple-orchestrator #968 (worktree `pb-orch-q1229b8`): register line -23, notes of the reviews of #53 and #55. Build it after #55.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

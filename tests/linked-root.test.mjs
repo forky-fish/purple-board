@@ -37,6 +37,8 @@ test('Git tab: a root behind a link has its repository once, as ".", and the nes
   for (const root of ['real/proj', 'up/proj', 'at']) assert.deepEqual(await listed(at(root)), all, root)
   for (const root of ['real/proj/sub', 'up/proj/sub', 'at/sub']) assert.deepEqual(await listed(at(root)), ['proj (outside root)', 'in'], root) // the root is in the repository
   for (const root of ['real/plain', 'up/plain', 'plain']) assert.deepEqual(await listed(at(root)), ['inner'], root) // no repository around it
+  const odd = at('real/t\nop'); assert.equal(spawnSync('git', ['init', '-q', '-b', 'main', odd], { env }).status, 0)
+  assert.deepEqual(await listed(odd), ['.'], 'a line break in the name')
 })
 
 const record = (id, cwd, age = 0) => ({ v: 2, updatedAt: Date.now() - age, state: {}, view: { session: { id, cwd, name: 'N-' + id }, usage: {}, git: {}, commits: [] } })
@@ -72,7 +74,8 @@ test('serve: through a link the page has the session and the notes that the plug
       const headers = { host: `127.0.0.1:${port}`, 'content-type': 'application/json' }, get = async (url) => JSON.parse((await request(port, 'GET', url, headers)).body)
       if (recorded && !hours) { assert.equal((await get('/state')).view.session.id, 'mine'); assert.equal((await get('/sessions')).current, 'mine') }
       assert.deepEqual((await get('/notes')).project.map((n) => n.text), ['mine'], [recorded, given, hours, named].join())
-      assert.ok((await request(port, 'POST', '/notes', headers, JSON.stringify({ op: 'add', scope: 'project', text: 'new' }))).status < 300)
+      const added = await request(port, 'POST', '/notes', headers, JSON.stringify({ op: 'add', scope: 'project', text: 'new' })); assert.ok(added.status < 300)
+      assert.deepEqual(JSON.parse(added.body).project.map((n) => n.text), ['mine', 'new']) // the answer is of the same file
       assert.equal(fs.readFileSync(file, 'utf8'), '- [ ] mine\n- [ ] new\n'); assert.equal(fs.readdirSync(path.dirname(file)).length, 1) // no second file
     } finally { child.kill() }
   }

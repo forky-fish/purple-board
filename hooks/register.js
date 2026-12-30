@@ -50,9 +50,10 @@ async function git($, root, args) {
     return null
   }
 }
-let boot = null // init promise, once per load of this module (a hot reload starts over)
-let ctx = null
-let lastSaved = 0
+let ctx = null // the session the dock follows; a new one after /clear or a resume inside the process
+const known = new Map() // the sessions this process has followed, by id
+let started = false // command and timer, once per load of this module (a hot reload starts over)
+let line = Promise.resolve() // the calls of ensure(), one after the other
 
 function emptyView() {
   return { session: {}, usage: {}, git: {}, commits: [] }
@@ -105,23 +106,28 @@ export async function pruneRecords($, dir, now = Date.now()) {
   } catch { /* no records yet */ }
 }
 
-async function init($) {
-  const home = await $.env.get('HOME')
-  const dir = home + '/.claude/session-dock'
-  const root = await $.session.root()
-  const sessionId = await $.session.id()
-  await pruneRecords($, dir)
+// The state, tabs and record of one session. `last` is the session the dock followed before, if any.
+async function open($, sessionId, root, last) {
+  const dir = (await $.env.get('HOME')) + '/.claude/session-dock'
+  if (!last) await pruneRecords($, dir)
   const saved = await readJson($, dir + '/sessions/' + sessionId + '.json')
+  // Back in a session of before: it goes on where it was, with work that is still under way. Its record counts when
+  // another process has written it since (the same session resumed in a second terminal).
+  const kept = known.get(sessionId)
+  if (kept && !(saved?.updatedAt > kept.lastSaved)) {
+    Object.assign(kept, { tab: last?.tab, sized: last?.sized, busy: false, openedAt: Date.now() })
+    await enter($, kept, root)
+    return kept
+  }
   const state = saved?.v === 2 && saved.state ? saved.state : { since: Date.now(), head: '', modules: {} }
-  if (!state.head) state.head = (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''
-  const tabs = buildTabs(await readJson($, dir + '/config.json'), await readJson($, root + '/.claude/dock.json'))
-
   const liveData = new Map() // by module id: a Map has no inherited keys
-  ctx = {
-    root, sessionId, dir, state, tabs,
-    tab: tabs[0].id,
+  const c = {
+    root: '', sessionId, dir, state, tabs: [],
+    tab: last?.tab,
+    sized: last?.sized, // the pane stays open, with its size
     view: emptyView(),
     busy: false,
+    lastSaved: 0,
     openedAt: Date.now(),
     // Persistent per-session data of a module (saved with the session). The id is always an own key of
     // state.modules: an inherited member is not data, and `modules[id] = …` with the id "__proto__" would
@@ -135,8 +141,29 @@ async function init($) {
       if (!liveData.has(id)) liveData.set(id, {})
       return liveData.get(id)
     },
+    dropLive() { for (const [id, d] of liveData) if (!d.adding) liveData.delete(id) }, // a note being typed stays
+    heads: new Map(), // by folder: where the commits of this session began, for the way back
   }
+  known.set(sessionId, c)
+  await enter($, c, root)
+  return c
+}
 
+// The folder of a session: at its start, and again when it moves (/cd, a worktree). The digest stays.
+async function enter($, c, root) {
+  const tabs = buildTabs(await readJson($, c.dir + '/config.json'), await readJson($, root + '/.claude/dock.json'))
+  let head = c.state.head
+  if (head && c.root) { // a worktree of the same repository knows the commit, another repository does not
+    c.heads.set(c.root, head)
+    head = c.heads.get(root) || ((await git($, root, ['rev-parse', '--verify', '--quiet', head + '^{commit}'])) ? head : '')
+  }
+  head ||= (await git($, root, ['rev-parse', '--short', 'HEAD'])) || ''
+  c.dropLive()
+  c.state.head = head
+  Object.assign(c, { root, tabs, tab: tabs.some((m) => m.id === c.tab) ? c.tab : tabs[0].id })
+}
+
+async function start($) {
   try {
     await $.command.register({ name: COMMAND, description: 'Session dock: overview, digest since reset, more tabs', immediate: true })
   } catch { /* already registered in this load */ }
@@ -144,17 +171,17 @@ async function init($) {
   // Timers touch git only while the pane is open; the command file lets the browser view press Reset.
   $.clock.every(Math.max(5, options.refreshSeconds || 15) * 1000, async () => {
     try {
-      const cmdFile = dir + '/cmd/' + sessionId + '.json'
+      const c = await ensure($)
+      const cmdFile = c.dir + '/cmd/' + c.sessionId + '.json'
       if (await $.fs.exists(cmdFile)) {
         const cmd = await readJson($, cmdFile)
         await $.fs.write(cmdFile, '{}')
-        if (cmd?.reset >= ctx.openedAt) await reset($) // an older one meant what was shown before this start
+        if (cmd?.reset >= c.openedAt) await reset($, c) // an older one meant what was shown before this session was opened
       }
-      if (await isOpen($)) await refresh($)
+      if (await isOpen($)) await refresh($, c)
     } catch { /* next tick */ }
   })
-  Object.assign(ctx, io($))
-  return ctx
+  started = true
 }
 
 async function isReadOnly($, path) {
@@ -192,7 +219,7 @@ async function replaceFile($, path, text, keepReadOnly) {
 }
 
 // What modules may do, as closures over this dispatch's $ (the plugin API never leaves this file).
-function io($) {
+function io($, c) {
   return {
     readFile: (path) => $.fs.read(path),
     writeFile: (path, text) => replaceFile($, path, text, true),
@@ -201,30 +228,57 @@ function io($) {
     list: (path) => $.fs.list(path),
     agents: () => $.agent.list(),
     messages: () => $.session.messages(),
-    run: (argv, timeoutMs = 15000, cwd = ctx.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env: { ...env, ...SAFE_ENV } }), // env: set over the session's own
+    run: (argv, timeoutMs = 15000, cwd = c.root, env = {}) => $.process.run(argv, { cwd, timeoutMs, env: { ...env, ...SAFE_ENV } }), // env: set over the session's own
     gitConfigCount: () => $.env.get('GIT_CONFIG_COUNT'),
-    reset: () => reset($),
+    reset: async () => reset($, await present($, c)),
     invalidate: () => $.ui.invalidate('ui.render'),
-    refresh: () => refresh($),
+    refresh: async () => refresh($, await present($, c)),
     // Ask for a pane size (columns when docked, rows when inline); {} goes back to the default.
     // Opening an open pane only retitles it, so the pane is closed and opened again.
     resize: async (size) => {
+      (await present($, c)).sized = c.sized // the session shown now has to give the size back
       await $.ui.close({ id: PANE })
       return $.ui.open({ id: PANE, title: 'Dock', focus: true, closeOnEscape: true, ...size })
     },
   }
 }
 
-// Every hook calls this first: after a hot reload, session.start does not run again.
+// Every hook calls this first and works on what it gives. After a hot reload session.start does not run again, and
+// after /clear or a resume inside the process neither: the process goes on under a new session id (PBq1229b-1).
 async function ensure($) {
-  if (!boot) boot = init($).catch((error) => { boot = null; throw error })
-  const c = await boot
-  Object.assign(c, io($))
-  return c
+  const sessionId = await $.session.id()
+  const root = await $.session.root()
+  if (started && ctx.sessionId === sessionId && ctx.root === root) return Object.assign(ctx, io($, ctx)) // nothing new: no waiting
+  const mine = line.then(() => follow($))
+  line = mine.catch(() => {})
+  return mine
 }
 
-async function loadView($) {
-  const root = ctx.root
+// For a button: its drawing may be from before the change.
+const present = ($, c) => ensure($).catch(() => c)
+
+async function follow($) {
+  const sessionId = await $.session.id()
+  const root = await $.session.root()
+  if (ctx?.sessionId !== sessionId) {
+    const last = ctx
+    const next = await open($, sessionId, root, last)
+    if (last) {
+      await save($, last, true)
+      next.stale = true
+    }
+    ctx = next
+  } else if (ctx.root !== root) {
+    await enter($, ctx, root)
+    ctx.stale = true
+  }
+  Object.assign(ctx, io($, ctx))
+  if (!started) await start($)
+  return ctx
+}
+
+async function loadView($, c) {
+  const root = c.root
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
@@ -233,17 +287,20 @@ async function loadView($) {
   const log = await git($, root, ['log', '--oneline', '-8'])
   const upstream = await git($, root, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
   let commits = []
-  if (ctx.state.head && head && ctx.state.head !== head) {
-    const range = await git($, root, ['log', '--oneline', '-' + (MAX_COMMITS + 1), ctx.state.head + '..HEAD'])
+  if (c.state.head && head && c.state.head !== head) {
+    const range = await git($, root, ['log', '--oneline', '-' + (MAX_COMMITS + 1), c.state.head + '..HEAD'])
     if (range) commits = range.split('\n')
   }
   const [behind, ahead] = upstream ? upstream.split(/\s+/).map(Number) : [undefined, undefined]
-  const previous = ctx.view.session
-  const info = await readJson($, (await $.env.get('HOME')) + '/.claude/sessions/' + (await sessionFile($)))
-  ctx.view = {
+  const previous = c.view.session
+  const info = await readJson($, (await $.env.get('HOME')) + '/.claude/sessions/' + (await sessionFile($, c)))
+  const model = await $.session.model(), turns = await $.session.turns()
+  // moved, or another session, meanwhile (nothing is awaited after this): these are not its facts. The next refresh reads them anew.
+  if (c.root !== root || await $.session.id() !== c.sessionId) return
+  c.view = {
     session: {
-      id: ctx.sessionId, name: info?.name ?? previous.name, model: await $.session.model(), cwd: root,
-      startedAt: usage.startedAt, turns: await $.session.turns(), busy: ctx.busy,
+      id: c.sessionId, name: info?.name ?? previous.name, model, cwd: root,
+      startedAt: usage.startedAt, turns, busy: c.busy,
     },
     usage: {
       contextPercent: usage.context.percent, contextTokens: usage.context.tokens, contextWindow: usage.context.window,
@@ -255,50 +312,52 @@ async function loadView($) {
 }
 
 // ~/.claude/sessions/<pid>.json carries the session's name; remember which file is ours.
-let ownSessionFile = null
-async function sessionFile($) {
-  if (ownSessionFile) return ownSessionFile
+async function sessionFile($, c) {
+  if (c.sessionFile) return c.sessionFile
   try {
     const home = await $.env.get('HOME')
     for (const entry of await $.fs.list(home + '/.claude/sessions')) {
       const name = String(entry.name)
       if (!name.endsWith('.json')) continue
       const info = await readJson($, home + '/.claude/sessions/' + name)
-      if (info?.sessionId === ctx.sessionId) return (ownSessionFile = name)
+      if (info?.sessionId === c.sessionId) return (c.sessionFile = name)
     }
   } catch { /* no directory */ }
   return 'none'
 }
 
-async function save($, force) {
+async function save($, c, force) {
+  if (ctx !== c && ctx?.sessionId === c.sessionId) return // late work for a record that was opened again meanwhile
   const now = Date.now()
-  if (!force && now - lastSaved < SAVE_EVERY_MS) return
-  lastSaved = now
+  if (!force && now - c.lastSaved < SAVE_EVERY_MS) return
+  c.lastSaved = now
   try {
-    const record = { v: 2, updatedAt: now, state: ctx.state, view: ctx.view }
-    await replaceFile($, ctx.dir + '/sessions/' + ctx.sessionId + '.json', JSON.stringify(record, null, 1))
+    const record = { v: 2, updatedAt: now, state: c.state, view: c.view }
+    await replaceFile($, c.dir + '/sessions/' + c.sessionId + '.json', JSON.stringify(record, null, 1))
   } catch { /* the dock never breaks a session */ }
 }
 
 // Modules may handle events asynchronously; one that fails never affects the others or the session.
-async function dispatch(ev) {
-  for (const module of ctx.tabs) {
-    try { await module.event?.(ctx, ev) } catch { /* a module never breaks a session */ }
+async function dispatch(c, ev) {
+  for (const module of c.tabs) {
+    try { await module.event?.(c, ev) } catch { /* a module never breaks a session */ }
   }
 }
 
-async function reset($) {
-  ctx.state.since = Date.now()
-  ctx.state.head = (await git($, ctx.root, ['rev-parse', '--short', 'HEAD'])) || ''
-  await dispatch({ type: 'reset' })
-  await refresh($)
+async function reset($, c) {
+  c.state.since = Date.now()
+  c.heads.clear()
+  c.state.head = (await git($, c.root, ['rev-parse', '--short', 'HEAD'])) || ''
+  await dispatch(c, { type: 'reset' })
+  await refresh($, c)
 }
 
-async function refresh($) {
-  try { await loadView($) } catch { /* keep the last view */ }
-  const active = ctx.tabs.find((m) => m.id === ctx.tab)
-  try { await active?.load?.(ctx) } catch { /* module shows what it has */ }
-  await save($, true)
+async function refresh($, c) {
+  c.stale = false
+  try { await loadView($, c) } catch { /* keep the last view */ }
+  const active = c.tabs.find((m) => m.id === c.tab)
+  try { await active?.load?.(c) } catch { /* module shows what it has */ }
+  await save($, c, true)
   $.ui.invalidate('ui.render')
 }
 
@@ -331,9 +390,9 @@ export function register(on, userOptions) {
     const result = await next(e)
     try {
       if (!e.agentId) {
-        await ensure($)
-        await dispatch({ type: 'tool', e, result })
-        await save($, false)
+        const c = await ensure($)
+        await dispatch(c, { type: 'tool', e, result })
+        await save($, c, false)
       }
     } catch { /* ignore */ }
     return result
@@ -342,19 +401,19 @@ export function register(on, userOptions) {
   on('turn.complete', async ($, e, next) => {
     try {
       if (!e.agentId) {
-        await ensure($)
-        ctx.busy = false
-        await loadView($) // commits and usage are fresh at the end of each turn
-        await dispatch({ type: 'turn', e })
-        await save($, true)
-        if (await isOpen($)) ctx.invalidate()
+        const c = await ensure($)
+        c.busy = false
+        await loadView($, c) // commits and usage are fresh at the end of each turn
+        await dispatch(c, { type: 'turn', e })
+        await save($, c, true)
+        if (await isOpen($)) c.invalidate()
       }
     } catch { /* ignore */ }
     return next(e)
   })
 
   on('session.end', async ($, e, next) => {
-    try { if (ctx) await save($, true) } catch { /* ignore */ }
+    try { if (ctx) await save($, ctx, true) } catch { /* ignore */ }
     return next(e)
   })
 
@@ -362,39 +421,42 @@ export function register(on, userOptions) {
     const c = await ensure($)
     const arg = e.args.trim()
     if (arg === 'close') { await $.ui.close({ id: PANE }); return {} }
-    if (arg === 'reset') { await reset($); return {} }
+    if (arg === 'reset') { await reset($, c); return {} }
     if (c.tabs.some((m) => m.id === arg)) c.tab = arg
-    await refresh($)
+    await refresh($, c)
     await $.ui.open({ id: PANE, title: 'Dock', focus: true, closeOnEscape: true })
     return {}
   })
 
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE || !ctx) return next(e)
-    Object.assign(ctx, io($))
+    let c = ctx
+    try { c = await ensure($) } catch { /* what there is */ }
+    if (c.stale) refresh($, c).catch(() => {}) // another session or folder: draw now, again with its data
     const el = cleaning($.ui.resolve(e))
     const { Box, Text, Button } = el
-    const crowded = ctx.tabs.reduce((n, m) => n + m.title.length + 2, 0) > TAB_BAR_COLUMNS
-    const tabs = ctx.tabs.map((m, i) =>
+    const crowded = c.tabs.reduce((n, m) => n + m.title.length + 2, 0) > TAB_BAR_COLUMNS
+    const tabs = c.tabs.map((m, i) =>
       Button({
-        key: 'tab-' + m.id, label: crowded && ctx.tab !== m.id && m.short ? m.short : m.title, hotkey: m.id === 'help' ? 'h' : i < 9 ? String(i + 1) : undefined, plain: true, dimColor: ctx.tab !== m.id,
+        key: 'tab-' + m.id, label: crowded && c.tab !== m.id && m.short ? m.short : m.title, hotkey: m.id === 'help' ? 'h' : i < 9 ? String(i + 1) : undefined, plain: true, dimColor: c.tab !== m.id,
         onPress: async () => {
-          ctx.tab = m.id
-          await refresh($)
-          if (ctx.sized) { ctx.sized = false; await ctx.resize({}) } // a tab that resized the pane gives the size back
+          const now = await present($, c)
+          if (now.tabs.some((x) => x.id === m.id)) now.tab = m.id
+          await refresh($, now)
+          if (now.sized) { now.sized = false; await now.resize({}) } // a tab that resized the pane gives the size back
         },
       }))
-    const active = ctx.tabs.find((m) => m.id === ctx.tab) || ctx.tabs[0]
+    const active = c.tabs.find((m) => m.id === c.tab) || c.tabs[0]
     let body
     try {
-      body = active.render(ctx, el, e)
+      body = active.render(c, el, e)
     } catch (error) {
       body = [Text({ key: 'error', color: 'red', children: [active.id + ': ' + String(error)] })]
     }
     return Box({
       flexDirection: 'column',
       children: [
-        Box({ key: 'tabs', flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: [...tabs, Button({ key: 'reload', label: '↻', hotkey: 'r', plain: true, dimColor: true, onPress: () => refresh($) })] }),
+        Box({ key: 'tabs', flexDirection: 'row', columnGap: 2, flexWrap: 'wrap', children: [...tabs, Button({ key: 'reload', label: '↻', hotkey: 'r', plain: true, dimColor: true, onPress: c.refresh })] }),
         Text({ key: 'gap', children: [' '] }),
         ...body,
       ],

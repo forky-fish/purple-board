@@ -1,5 +1,6 @@
 // hooks/lib/util.js: pure helpers behind every module (mutation round H1).
 import { test } from 'node:test'
+import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { ROOT } from './helpers.mjs'
@@ -163,4 +164,27 @@ test('printable: sequences go as a whole, what is left of control characters goe
   ]) assert.equal(u.printable(text), want, JSON.stringify(text))
   const f = () => {}
   assert.deepEqual([u.printable(f), u.printable(3), u.printable(undefined), u.printable(null)], [f, 3, undefined, null])
+})
+
+test('printable: rarer sequences leave nothing to read, a string without an end takes its line at most', () => {
+  const E = '\x1b', ST = E + '\\'
+  for (const [text, want] of [
+    [`${E}7x${E}8`, 'x'], [`${E}=x${E}>`, 'x'], [`${E}cx${E}M`, 'x'], [`x${E}(By`, 'xy'],
+    ...['P', '_', '^', 'X', ']'].flatMap((c) => [[`a${E}${c}1;2 body${ST}b`, 'ab'], [`a${E}${c}1;2 body\x07b`, 'ab']]), // DCS, APC, PM, SOS, OSC
+    ...['\x90', '\x9f', '\x9e', '\x98', '\x9d'].map((c) => [`a${c}1;2 body\x9cb`, 'ab']), // the same in one character
+    ['\x9b31mred\x9b0m', 'red'], ['\x9b?25lx', 'x'], ['a\x9b1;3\nb', 'a1;3\nb'],
+    [`a${E}]0;title\nnext line\x07 end`, 'a\nnext line end'], [`a${E}]0;title\r\nnext`, 'a\r\nnext'], [`a${E}Pbody`, 'a'],
+    ['a \x9bend', 'a end'], ['a\x9f text\nb', 'a text\nb'], ['\x98a\x9d b\x90c\x9e', 'a bc'], // no whole sequence in one character: the text stays
+    [`a${E}]0;title${E}[31mb`, 'ab'], [`a${E}]0;title\x9b31mb`, 'ab'], // the next sequence ends it
+    ['7 and 31m, P1 ]0; [31m', '7 and 31m, P1 ]0; [31m'],
+  ]) assert.equal(u.printable(text), want, JSON.stringify(text))
+})
+
+test('cleaning: wraps every constructor docs/modules.md names, and no other', () => {
+  const docs = fs.readFileSync(path.join(ROOT, 'docs', 'modules.md'), 'utf8')
+  const names = [...docs.match(/`el` holds the pane's\s+constructors: ([^.]+)\./)[1].matchAll(/`(\w+)`/g)].map((m) => m[1])
+  assert.ok(names.length >= 8, names.join())
+  const el = u.cleaning(new Proxy({}, { get: () => (p) => p }))
+  assert.deepEqual(Object.keys(el).sort(), names.sort())
+  for (const name of names) assert.deepEqual(el[name]({ label: '\x1b[1mx', children: ['\x07y'] }), { label: 'x', children: ['y'] }, name)
 })

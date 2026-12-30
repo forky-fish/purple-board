@@ -31,12 +31,13 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-30, night)
 
-Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -24 are built, -25 is free.
+Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): all 25 lines are built; -25 is in review.
 Merged: #12-#59 (`main` `3578c5e`). All runs in heavy-run, `pb-q1229b-` before each name; logs, scripts and texts in
-`/tmp/claude-1000/s/787149332299/scratchpad/tools`. Nothing of this session is running or waiting in the queue, no worktree is left.
+`/tmp/claude-1000/s/787149332299/scratchpad/tools`, those of -25 in `/tmp/claude-1000/s/496643766605/scratchpad`. Nothing is running or waiting in the queue.
 
 - Reviews done: purple-management-assistant #705 (`398e2adb`, ja, Part P1230-090040-p3.7, PASS sent to brain:1) and purple-orchestrator #987 (ja, merged). Know-how: release the claim before premerge-check with `PRQ_FILE=<text>`, then `VERDICT_REPO=~/Workspaces/purple-orchestrator verdict.sh`; its exit 4 is OS-19, the text counts.
-- Next block: PBq1229b-25, an unstable test in `tests/mutate-cli.test.mjs` (FT-28 in the orchestrator's `docs/flaky-tests.md`).
+- In review: #60 (PBq1229b-25, head `c06fae7`; gate, 20 repeats and red run done) and purple-orchestrator #992 (row FT-28, merge after #60). After the merges remove the worktrees `~/Workspaces/.worktrees/pbq1229b-25` and `orch-ft28`.
+- Queue: a job with `HEAVY_TIMEOUT=600` may use the short lane; jobs from one worktree run one after the other.
 - Gates: `gatemerge.sh <ref> <mutants.json>` for suite and mutants, `redrun.sh` for the red commits in a job of their own. A red run inside a gate makes heavy-run call it suspect, and the merge check stops there.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 

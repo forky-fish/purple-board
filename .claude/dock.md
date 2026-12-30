@@ -11,4 +11,4 @@ Merged: #12-#53, #55, purple-orchestrator #904, #937, #955, #957, #961 (lines -1
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Pull requests of -21 and -22 when `gate21b` and `gate22` are green; then -23 and -24; report `gate17z1` and `gate17z2` to brain:7 (#54), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.
+Pull requests of -21 and -22 when `gate21b` and `gate22b` are green; then -23 and -24; report `gate17z1` and `gate17z2` to brain:7 (#54), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.

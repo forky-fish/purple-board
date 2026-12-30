@@ -39,7 +39,7 @@ Merged: #12-#48, #50, #51 (`main` `7ccac29`). All runs in heavy-run, `pb-q1229b-
 | #49 | -15 | `b185abd` | approved (review-win), next to merge |
 | #52 | -20 | `7a8233d` | in review |
 | #53 | -12 | `2f0e749` | brain:5 has no objection, do not move the head; `gate12l` green, reported |
-| #54 | -17 | `f8bdb54` | condition C1 of brain:7 is built LOCALLY (worktree `pbq1229b-17`, `530e311`, run `gate17c`). After the merge of #53: take `main` in, push, head to brain:7 |
+| #54 | -17 | `f8bdb54` | condition C1 of brain:7 is built LOCALLY (worktree `pbq1229b-17`, head of the branch, run `gate17c`; it has the survivor m10 of brain:7 too). After the merge of #53: take `main` in, push, head to brain:7 |
 | #55 | -19 | `009e142` | in review, `gate19a`, `gate19b` green |
 
 - Merge order (brain:1): #49, #52, #53, #54; #55 is free.

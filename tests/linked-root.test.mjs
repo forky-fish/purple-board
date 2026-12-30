@@ -58,16 +58,22 @@ test('session-dock: a folder and a link to it show the same session, whichever o
 
 test('serve: through a link the page has the session and the notes that the plugin writes', async () => {
   const at = folders(), { notePath } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js'))
-  for (const [recorded, given] of [['real/proj', 'at'], ['at', 'real/proj'], [null, 'at']]) {
-    const home = tmp('sdock-home-'); if (recorded) writeRecord(home, record('mine', at(recorded)))
-    const file = notePath({ dir: home, root: at(recorded ?? 'real/proj') }, 'project'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, '- [ ] mine\n')
+  // the folder of the record, the given one, the hours since the last session, the folder that names the file
+  for (const [recorded, given, hours, named] of [
+    ['real/proj', 'at', 0, 'real/proj'], ['at', 'real/proj', 0, 'at'],
+    ['at', 'at', 25, 'at'], ['at', 'real/proj', 25, 'at'], ['real/proj', 'at', 25, 'real/proj'], // no session to show any more, the notes are the same
+    [null, 'at', 0, 'real/proj'], [null, 'at', 0, 'at'], // no record left: the file that is there
+  ]) {
+    const home = tmp('sdock-home-'), then = Date.now() / 1000 - hours * 3600
+    if (recorded) { writeRecord(home, record('mine', at(recorded), hours * 3600e3)); fs.utimesSync(path.join(home, 'sessions', 'mine.json'), then, then) }
+    const file = notePath({ dir: home, root: at(named) }, 'project'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, '- [ ] mine\n')
     const { child, port } = await startServer(at(given), { env: { SESSION_DOCK_HOME: home } })
     try {
       const headers = { host: `127.0.0.1:${port}`, 'content-type': 'application/json' }, get = async (url) => JSON.parse((await request(port, 'GET', url, headers)).body)
-      if (recorded) { assert.equal((await get('/state')).view.session.id, 'mine'); assert.equal((await get('/sessions')).current, 'mine') }
-      assert.deepEqual((await get('/notes')).project.map((n) => n.text), ['mine'], given)
+      if (recorded && !hours) { assert.equal((await get('/state')).view.session.id, 'mine'); assert.equal((await get('/sessions')).current, 'mine') }
+      assert.deepEqual((await get('/notes')).project.map((n) => n.text), ['mine'], [recorded, given, hours, named].join())
       assert.ok((await request(port, 'POST', '/notes', headers, JSON.stringify({ op: 'add', scope: 'project', text: 'new' }))).status < 300)
-      assert.equal(fs.readFileSync(file, 'utf8'), '- [ ] mine\n- [ ] new\n')
+      assert.equal(fs.readFileSync(file, 'utf8'), '- [ ] mine\n- [ ] new\n'); assert.equal(fs.readdirSync(path.dirname(file)).length, 1) // no second file
     } finally { child.kill() }
   }
 })

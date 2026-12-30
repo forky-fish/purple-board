@@ -45,7 +45,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - purple-orchestrator #961 is merged: lines -19 (after -18) and -20. PBq1229b-20 (worktree `pbq1229b-20`, red `5051e42`, `pb-q1229b-gate20`) is committed locally; claim it when the register knows the line.
 `pb-q1229b-suite5` runs #49, #50, #51 and -17 on `main` with #45; then the line "It has not run yet" in the three texts.
 - PBq1229b-12 (worktree `pbq1229b-12`, red `a7b3e34`, change `9b7e4d7`, `pb-q1229b-gate12a`, `-gate12b`, text `pb12.md`) is committed locally.
-Next: the pull requests of -17 (`pb17.md`), -12 and -20 when their gates are green; -19 after -18.
+Next: the pull requests of -17 (`pb17.md`), -12 and -20 when their gates are green (-17: `gate17` 7/7, `gate17n` 7/8, the test is corrected, `gate17p` runs the eight again); -19 after -18.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

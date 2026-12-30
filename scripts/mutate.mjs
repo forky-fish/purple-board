@@ -10,10 +10,11 @@
 // The time limit is at least three times the unmutated run (30 s at least). Exit 0: every mutant is killed, survived or a
 // `hang` in docs/survivors.json; 1: another timeout or an invalid mutant; 2: refused to run.
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { applyMutant, classify, operatorOf } from './lib/mutate-result.mjs'
+import { remove, startFolder } from '../tests/helpers.mjs'
 
 const args = process.argv.slice(2)
 const target = args.find((a, i) => !a.startsWith('--') && !/^--(limit|seed|lines|jobs|timeout-ms)$/.test(args[i - 1] ?? ''))
@@ -97,11 +98,11 @@ const works = []
 // and none after its leader has ended and what it left was killed: from then on the number may belong to another program.
 const leaders = new Set()
 const killGroup = (pid) => { if (leaders.has(pid)) try { process.kill(-pid, 'SIGKILL') } catch { /* gone */ } }
-process.on('exit', () => { for (const p of leaders) killGroup(p); for (const w of works) rmSync(w, { recursive: true, force: true }) })
+process.on('exit', () => { for (const p of leaders) killGroup(p); for (const w of works) remove(w) })
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code))
 const MAX_OUTPUT = 64 * 1024 * 1024
 // What the tests write to the temporary folder stays beside the copy they run in, and goes before the next run and with the copy.
-const emptyTmp = (work) => { const dir = join(dirname(work), 'tmp'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); return dir }
+const emptyTmp = (work) => { const dir = join(dirname(work), 'tmp'); remove(dir); mkdirSync(dir, { recursive: true }); return dir }
 const run = (work, limitMs) => new Promise((done) => {
   const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...testFiles], { cwd: work, env: { ...env, TMPDIR: emptyTmp(work) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   if (child.pid) leaders.add(child.pid)
@@ -114,7 +115,7 @@ const run = (work, limitMs) => new Promise((done) => {
   child.on('close', (status, signal) => { clearTimeout(timer); done({ status, signal, stdout, error: timedOut ? Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) : error }) })
 })
 const newWork = () => {
-  const base = mkdtempSync(join(tmpdir(), 'sd-mutate-')), work = join(base, 'copy')
+  const base = startFolder(tmpdir(), 'sd-mutate'), work = join(base, 'copy')
   works.push(base)
   mkdirSync(work)
   for (const entry of readdirSync(root)) if (!['.git', 'node_modules', '.claude'].includes(entry)) cpSync(join(root, entry), join(work, entry), { recursive: true })

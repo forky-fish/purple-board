@@ -32,16 +32,15 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-30, night)
 
 Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 and -22 are new.
-Merged: #12-#53 (`main` `149d62e`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
+Merged: #12-#53, #55 (`main` `fa8a55b`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
 
 | PR | Line | Head | State |
 |---|---|---|---|
-| #54 | -17 | `599ab79` | C1 of brain:7 and `main` are in; `gate17z1` and `gate17z2` run on it: numbers into `pb17.md` and to brain:7 |
-| #55 | -19 | `009e142` | in review, `gate19a`, `gate19b` green |
+| #54 | -17 | `b2d6141` | C1 of brain:7 and `main` are in; `gate17z1` and `gate17z2` run on it: numbers into `pb17.md` and to brain:7 |
 
-- Merge order (brain:1): #54 and #55, either first.
+- Merge order (brain:1): #54 is free.
 - PBq1229b-21 (worktree `pbq1229b-21`, red `552f3f5`, change `a077a8e`, local, `gate21b` runs in `bwrap`, text `pb21.md`) and PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `4759073`, local, `gate22`, text `pb22.md`): PRs when green.
-- purple-orchestrator #968 (worktree `pb-orch-q1229b8`): register line -23, notes of the reviews of #53 and #55. Build it after #55.
+- purple-orchestrator #968 (worktree `pb-orch-q1229b8`): register lines -23 and -24, notes of the reviews of #52, #53 and #55. Free to build when merged.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

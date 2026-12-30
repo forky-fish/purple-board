@@ -32,19 +32,18 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-30, night)
 
 Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 and -22 are new.
-Merged: #12-#48, #50, #51 (`main` `7ccac29`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
+Merged: #12-#51 (`main` `70a711c`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
 
 | PR | Line | Head | State |
 |---|---|---|---|
-| #49 | -15 | `b185abd` | approved (review-win), next to merge |
 | #52 | -20 | `7a8233d` | in review |
 | #53 | -12 | `2f0e749` | brain:5 has no objection, do not move the head; `gate12l` green, reported |
-| #54 | -17 | `f8bdb54` | condition C1 of brain:7 is built LOCALLY (worktree `pbq1229b-17`, head of the branch, run `gate17c`; it has the survivor m10 of brain:7 too). After the merge of #53: take `main` in, push, head to brain:7 |
+| #54 | -17 | `f8bdb54` | condition C1 of brain:7 is built LOCALLY (worktree `pbq1229b-17`, head of the branch, `9685cbf`; `gate17c` 339/339, 13 of 14, `gate17d` 343/343 and the last one). After the merge of #53: take `main` in, push, head to brain:7 |
 | #55 | -19 | `009e142` | in review, `gate19a`, `gate19b` green |
 
-- Merge order (brain:1): #49, #52, #53, #54; #55 is free.
-- purple-orchestrator #963 is merged: line -21, the notes of the review of #49. Build it after #49.
-- purple-orchestrator #967 (worktree `pb-orch-q1229b7`): line -22, a project opened through a link (F30). Free to build when merged.
+- Merge order (brain:1): #52, #53, #55, #54.
+- PBq1229b-21 (worktree `pbq1229b-21`, red `552f3f5`, change `a077a8e`, local, `gate21b` runs in `bwrap`, text `pb21.md`) and PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `4759073`, local, `gate22`, text `pb22.md`): PRs when green.
+- Register line -23 to write (note of brain:8 on #55): in a narrow window a list number of four digits or more loses its first digit on the left (12345. reads 2345.). `ol` needs a padding that follows the longest number; look at it in Firefox.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

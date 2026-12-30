@@ -19,7 +19,7 @@ function make({ top = null, find = '', files = {}, root = '/r', status = '## mai
       if (argv[0] === 'find') return { exitCode: 0, stdout: find }
       const a = argv.slice(7)
       if (a[0] === 'config') return { exitCode: 0, stdout: 'command\0log.showsignature\0' } // no filter in any config
-      if (a[0] === 'rev-parse') return top ? { exitCode: 0, stdout: top + '\n' } : { exitCode: 128, stdout: '' }
+      if (a[0] === 'rev-parse') return top ? { exitCode: 0, stdout: top + '\n' + (root.startsWith(top + '/') ? root.slice(top.length + 1) + '/' : '') + '\n' } : { exitCode: 128, stdout: '' }
       if (a[0] === 'status') return { exitCode: 0, stdout: status }
       if (a[0] === 'log') return ctx.logFail ? { exitCode: 128, stdout: '' } : { exitCode: 0, stdout: ctx.logOut ?? '* abc1234 one\n* bcd2345 two' }
       return { exitCode: 0, stdout: '' }

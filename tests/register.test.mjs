@@ -1074,9 +1074,20 @@ test('PBq1229b-17: a tool that ends after /clear does not put the old session be
   const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
   const hook = t.handlers.find((h) => h.event === 'tool.call').fn, wait = () => new Promise((r) => setTimeout(r, 5))
   let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
-  t.api.state.sessionId = 'two'; await turn(t, 'new one'); const { updatedAt } = recordOf(t.api, 'sid')
+  const first = recordOf(t.api, 'sid').updatedAt; await wait()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one'); const { updatedAt } = recordOf(t.api, 'sid'); assert.ok(updatedAt > first) // the change itself is the last time of the old session
   await wait(); end({}); await call
   // the dock shows the newest record of the folder: the late call is in the old one, its time is as before
   assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.equal(recordOf(t.api, 'sid').updatedAt, updatedAt); assert.ok(recordOf(t.api, 'two').updatedAt >= updatedAt)
   await wait(); t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.ok(recordOf(t.api, 'sid').updatedAt >= recordOf(t.api, 'two').updatedAt); assert.ok(recordOf(t.api, 'sid').updatedAt > updatedAt) // back again it goes on, with the call
+})
+
+test('PBq1229b-17: after a late call the old session still takes over what another process wrote', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn
+  let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one'); await new Promise((r) => setTimeout(r, 20)); end({}); await call
+  const rec = recordOf(t.api, 'sid'); rec.updatedAt += 1; rec.state.modules.overview.away.files = ['theirs.js'] // newer than the last save, by its time
+  t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(rec))
+  t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['theirs.js'])
 })

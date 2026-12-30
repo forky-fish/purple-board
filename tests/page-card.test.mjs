@@ -86,5 +86,6 @@ test('PBq1229b-23: a list number is there as written, in a column as wide as the
   assert.equal(await drawn('12345. a\n- b\n1. c'), `<ol style="--n:5">${li('12345', 'a')}</ol><ul><li>b</li></ul><ol>${li('1', 'c')}</ol>`) // each list has its own
   const css = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1]
   assert.match(css, /\.card ol\{[^}]*list-style:none/); assert.match(css, /\.card ol\[style\]\{padding-left:var\(--w\)\}/)
-  assert.match(css, /\.card ol>li::before\{content:attr\(data-n\)"\."/)
+  assert.match(css, /\.card ol>li::before\{content:attr\(data-n\)"\.";float:left;/) // a float: a long first word stays beside its number, and so does the text beside a number of several lines
+  assert.match(css, /\.card ol>li::after\{[^}]*clear:left\}/) // the next item starts below such a number
 })

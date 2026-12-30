@@ -42,7 +42,8 @@ test('every run is signalled once, as a group, and leaves no process behind', (t
   // each run of the tests leaves a program behind that would live for a minute
   project(dir, `import { spawn } from 'node:child_process'\nimport { appendFileSync } from 'node:fs'\nconst c = spawn('sleep', ['60'], { stdio: 'ignore' }); c.unref(); appendFileSync(${JSON.stringify(left)}, c.pid + '\\n')`)
   fs.writeFileSync(hook, `const real = process.kill; process.kill = (pid, signal) => { require('fs').appendFileSync(${JSON.stringify(log)}, pid + ' ' + signal + '\\n'); return real.call(process, pid, signal) }`)
-  const r = run(dir, ['a.mjs', '--jobs', '1'], { NODE_OPTIONS: `--require ${hook}` })
+  // a temporary folder of its own: for the folder of another run beside its own, the start asks with signal 0 whether that run still lives (FT-28)
+  const r = run(dir, ['a.mjs', '--jobs', '1'], { TMPDIR: tmp(t), NODE_OPTIONS: `--require ${hook}` })
   assert.equal(r.status, 0, r.err)
   assert.match(r.out, /a\.mjs: 2 mutants, 2 killed, 0 survived, 0 timeout, 0 invalid/)
   const signals = fs.readFileSync(log, 'utf8').trim().split('\n')

@@ -32,14 +32,13 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 ## Resume (2026-12-30, night)
 
 Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 and -22 are new.
-Merged: #12-#53, #55 (`main` `fa8a55b`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
+Merged: #12-#55 (`main` `48d339d`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
 
 | PR | Line | Head | State |
 |---|---|---|---|
-| #54 | -17 | `b2d6141` | C1 of brain:7 and `main` are in, `gate17z1` and `gate17z2` green (355/355, 21/21), reported to brain:7 |
 | #56 | -21 | `a077a8e` | in review, `gate21b` green (in `bwrap`) |
 
-- Merge order (brain:1): #54 and #56 are free.
+- brain:1: after -22, -23 and -24 start no new block; handoff, then READY. The red commits run in their own job `red` (`redrun.sh`), the gates (`gatemerge.sh`) hold no failure marker.
 - PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `a2bd1a8`, local, `gate22b`, text `pb22.md`): PR when green.
 - PBq1229b-23 (worktree `pbq1229b-23`, red `a503b75`, local, `gate23`, comparison in Firefox `look23`) and PBq1229b-24 (worktree `pbq1229b-24`, red `55de841`, change `806cacc`, local, `gate24`): built, PRs when green. purple-orchestrator #968 (their register lines) is merged.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.

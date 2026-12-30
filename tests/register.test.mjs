@@ -1069,3 +1069,14 @@ test('PBq1229b-17: a tab of an old drawing that the present session does not hav
   const old = tabBar(await pane(t)).find((b) => b.key === 'tab-notes'); t.api.state.root = '/other'
   await old.onPress(); const tree = await pane(t); assert.deepEqual([tabBar(tree).map((b) => b.key), shown(tree)], [['tab-overview', 'tab-help'], 'overview'])
 })
+
+test('PBq1229b-17: a tool that ends after /clear does not put the old session before the new one', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn, wait = () => new Promise((r) => setTimeout(r, 5))
+  let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one'); const { updatedAt } = recordOf(t.api, 'sid')
+  await wait(); end({}); await call
+  // the dock shows the newest record of the folder: the late call is in the old one, its time is as before
+  assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.equal(recordOf(t.api, 'sid').updatedAt, updatedAt); assert.ok(recordOf(t.api, 'two').updatedAt >= updatedAt)
+  await wait(); t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.ok(recordOf(t.api, 'sid').updatedAt >= recordOf(t.api, 'two').updatedAt); assert.ok(recordOf(t.api, 'sid').updatedAt > updatedAt) // back again it goes on, with the call
+})

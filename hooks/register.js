@@ -120,7 +120,7 @@ async function open($, sessionId, root, last) {
   // another process has written it since (the same session resumed in a second terminal).
   const kept = known.get(sessionId)
   if (kept && !(saved?.updatedAt > kept.lastSaved)) {
-    Object.assign(kept, { tab: last?.tab, sized: last?.sized, busy: false, openedAt: Date.now() })
+    Object.assign(kept, { tab: last?.tab, sized: last?.sized, busy: false, openedAt: Date.now(), visit: kept.visit + 1 })
     await enter($, kept, root)
     return kept
   }
@@ -134,6 +134,7 @@ async function open($, sessionId, root, last) {
     busy: false,
     lastSaved: 0,
     openedAt: Date.now(),
+    visit: 1, // how often it was opened: work from before another session was shown can tell
     // Persistent per-session data of a module (saved with the session). The id is always an own key of
     // state.modules: an inherited member is not data, and `modules[id] = …` with the id "__proto__" would
     // replace the prototype instead of adding a key.
@@ -283,7 +284,7 @@ async function follow($) {
 }
 
 async function loadView($, c) {
-  const root = c.root
+  const root = c.root, visit = c.visit
   const usage = await $.session.usage()
   const branch = await git($, root, ['branch', '--show-current'])
   const head = await git($, root, ['rev-parse', '--short', 'HEAD'])
@@ -301,7 +302,7 @@ async function loadView($, c) {
   const info = await readJson($, (await $.env.get('HOME')) + '/.claude/sessions/' + (await sessionFile($, c)))
   const model = await $.session.model(), turns = await $.session.turns()
   // moved, or another session, meanwhile (nothing is awaited after this): these are not its facts. The next refresh reads them anew.
-  if (c.root !== root || await $.session.id() !== c.sessionId) return
+  if (c.root !== root || await $.session.id() !== c.sessionId || c.visit !== visit) return
   c.view = {
     session: {
       id: c.sessionId, name: info?.name ?? previous.name, model, cwd: root,
@@ -335,9 +336,10 @@ async function save($, c, force) {
   if (ctx !== c && ctx?.sessionId === c.sessionId) return // late work for a record that was opened again meanwhile
   const now = Date.now()
   if (!force && now - c.lastSaved < SAVE_EVERY_MS) return
-  c.lastSaved = now
+  // The dock shows the newest record of the folder: late work for a session that is over keeps the time of its last save.
+  if (ctx === c || !c.lastSaved) c.lastSaved = now
   try {
-    const record = { v: 2, updatedAt: now, state: c.state, view: c.view }
+    const record = { v: 2, updatedAt: c.lastSaved, state: c.state, view: c.view }
     await replaceFile($, c.dir + '/sessions/' + c.sessionId + '.json', JSON.stringify(record, null, 1))
   } catch { /* the dock never breaks a session */ }
 }
@@ -349,10 +351,17 @@ async function dispatch(c, ev) {
   }
 }
 
+// The time and the commit are set in the queue of `ensure`: a change of the folder that is under way would write the old commit
+// over the new one. The modules come after it, outside: one that calls ctx.refresh() would wait for itself there.
 async function reset($, c) {
-  c.state.since = Date.now()
-  c.heads.clear()
-  c.state.head = (await git($, c.root, ['rev-parse', '--short', 'HEAD'])) || ''
+  const since = Date.now()
+  const mine = line.then(async () => {
+    c.state.since = since
+    c.heads.clear()
+    c.state.head = (await git($, c.root, ['rev-parse', '--short', 'HEAD'])) || ''
+  })
+  line = mine.catch(() => {})
+  await mine
   await dispatch(c, { type: 'reset' })
   await refresh($, c)
 }
@@ -392,12 +401,14 @@ export function register(on, userOptions) {
   })
 
   on('tool.call', async ($, e, next) => {
+    const began = e.agentId ? null : ensure($).catch(() => null) // the call counts in this session; the tool does not wait for it
     const result = await next(e)
     try {
       if (!e.agentId) {
-        const c = await ensure($)
+        const now = await ensure($) // follows a tool that moved the folder
+        const c = (await began) ?? now
         await dispatch(c, { type: 'tool', e, result })
-        await save($, c, false)
+        await save($, c, c !== now) // nothing else saves the record of a session that is over
       }
     } catch { /* ignore */ }
     return result

@@ -788,13 +788,14 @@ test('a reset asked for before the session was opened again does nothing, one fr
   t.api.fs.set(file, JSON.stringify({ reset: Date.now() })); await tick(); assert.ok(since() > before)
 })
 
-test('the id changes while the model is read: the old record keeps its own number of turns', async () => {
+test('the id changes while the model is read: the old record keeps its own model and number of turns', async () => {
   const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  t.api.$.session.model = async () => (t.api.state.sessionId === 'sid' ? 'claude-opus-4-1' : 'other')
   for (const call of ['model', 'turns']) {
     const real = t.api.$.session[call]; t.api.state.sessionId = 'sid'
     t.api.$.session[call] = async () => { t.api.state.sessionId = 'two'; return real() }
     await t.api.log.timers[0].fn(); t.api.$.session[call] = real
-    assert.equal(recordOf(t.api, 'sid').view.session.turns, 7, call)
+    const { model, turns } = recordOf(t.api, 'sid').view.session; assert.deepEqual([model, turns], ['claude-opus-4-1', 7], call)
   }
 })
 
@@ -974,6 +975,137 @@ test('ui.render: an error text is cleaned too, functions and other values pass a
   overview.render = () => { throw new Error('bad \x1b[31mthing') }
   try { p = await pane(t) } finally { overview.render = real }
   assert.equal(p.children.at(-1).children[0], 'overview: Error: bad thing')
+})
+
+// PBq1229b-17: a Reset and a change of the folder at the same time. `hold` keeps the first git call that matches until go().
+const hold = (t, match) => {
+  const run = t.api.$.process.run, held = { go: null }; let armed = true
+  t.api.$.process.run = async (argv, o) => { if (armed && match(argv.join(' '), o)) { armed = false; await new Promise((r) => { held.go = r }) } return run(argv, o) }
+  return held
+}
+const moving = async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const run = t.api.$.process.run
+  t.api.$.process.run = async (argv, o) => (o.cwd === '/other' && argv.join(' ').includes('rev-parse --short HEAD') ? { exitCode: 0, stdout: 'def5678\n' } : run(argv, o)) // another repository
+  return t
+}
+const command = (t, args) => t.fire('command.run', { args }, { command: 'sdock' })
+const TOOL = { tool: 'Edit', file_path: '/proj/a.js' }
+const counted = (rec) => rec.state.modules.overview.away.files
+
+test('PBq1229b-17: a Reset that ends while the folder changes keeps its time and the commit of the new folder, in both orders', async () => {
+  { // the change is under way, then the Reset
+    const t = await moving(), held = hold(t, (line, o) => o.cwd === '/other' && line.includes('rev-parse'))
+    t.api.state.root = '/other'; const change = pane(t); await settle(); assert.ok(held.go)
+    const before = Date.now(), reset = command(t, 'reset'); await settle(); held.go(); await change; await reset; await settle()
+    const { since, head } = recordOf(t.api, 'sid').state; assert.ok(since >= before); assert.equal(head, 'def5678')
+  }
+  { // the Reset is under way, then the change
+    const t = await moving(), held = hold(t, (line, o) => o.cwd === '/proj' && line.includes('rev-parse --short HEAD')), before = Date.now()
+    const reset = command(t, 'reset'); await settle(); assert.ok(held.go)
+    t.api.state.root = '/other'; const change = pane(t); await settle(); held.go(); await reset; await change; await settle(); await turn(t, 'two')
+    const { since, head } = recordOf(t.api, 'sid').state; assert.ok(since >= before); assert.equal(head, 'def5678')
+    t.api.state.root = '/proj'; await turn(t, 'three'); assert.equal(recordOf(t.api, 'sid').state.head, 'abc1234')
+  }
+})
+
+const within = (promise, what) => { let timer; return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(what + ' hangs')), 3000) })]).finally(() => clearTimeout(timer)) }
+test('PBq1229b-17: a module that refreshes during a Reset, while the session changes, does not wait for itself', async () => {
+  for (const when of ['event', 'load']) {
+    const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+    const { overview } = t.mod.BUILTIN, real = overview[when]; let once = true
+    overview[when] = async (ctx, ...rest) => { if (once) { once = false; t.api.state.sessionId = 'two'; await ctx.refresh() } return real?.call(overview, ctx, ...rest) }
+    try {
+      await within(command(t, 'reset'), when + ': the Reset'); await within(t.fire('tool.call', TOOL), when + ': the next tool call')
+    } finally { if (real) overview[when] = real; else delete overview[when] }
+  }
+})
+
+test('PBq1229b-17: a tool call counts in the session it began in, also when it ends after /clear', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn
+  let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one')
+  end({ result: 'ok' }); assert.deepEqual(await call, { result: 'ok' })
+  assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']) // written at once: nothing else saves this record
+  await t.fire('session.end'); assert.deepEqual(counted(recordOf(t.api, 'two')), [])
+})
+
+test('PBq1229b-17: a tool call after which the folder is another one still counts, and the dock follows', async () => {
+  for (const late of [false, true]) { // the folder moves before and after the question for the session is answered
+    const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+    const hook = t.handlers.find((h) => h.event === 'tool.call').fn; let at
+    const { overview } = t.mod.BUILTIN, real = overview.event; overview.event = (ctx, ev) => { if (ev.type === 'tool') at = ctx.root; return real(ctx, ev) }
+    try { await hook(t.api.$, TOOL, async () => { if (late) await settle(); t.api.state.root = '/other'; return {} }) } finally { overview.event = real }
+    await t.fire('session.end'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['/proj/a.js'], 'late: ' + late); assert.equal(at, '/other', 'late: ' + late)
+  }
+})
+
+test('PBq1229b-17: the question for the session neither stops nor delays a tool', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const id = t.api.$.session.id; t.api.$.session.id = async () => { throw new Error('no id') }
+  const { r, nexted } = await t.fire('tool.call', TOOL); assert.ok(r); assert.equal(nexted, 1)
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn; let ran = false
+  t.api.$.session.id = () => new Promise(() => {}); hook(t.api.$, TOOL, async () => { ran = true }); await settle(); assert.equal(ran, true)
+  let first = true
+  t.api.$.session.id = async () => { if (first) { first = false; throw new Error('once') } return id() }
+  await t.fire('tool.call', { ...TOOL, file_path: '/proj/b.js' }); await t.fire('session.end'); assert.ok(counted(recordOf(t.api, 'sid')).includes('b.js')) // asked again after the tool
+})
+
+test('PBq1229b-17: to another session and back while the usage is read: its numbers do not stay in the record', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true }); await t.fire('session.start'); await turn(t, 'one')
+  const real = t.api.$.session.usage; let once = true
+  t.api.$.session.usage = async () => {
+    if (!once) return real()
+    once = false; t.api.state.sessionId = 'two'; await pane(t); const theirs = await real()
+    t.api.state.sessionId = 'sid'; await pane(t); await settle(); return theirs // what the drawing started is done before this
+  }
+  await t.api.log.timers[0].fn(); await settle()
+  const { usage, session } = recordOf(t.api, 'sid').view; assert.deepEqual([usage.contextPercent, session.turns], [41, 7])
+})
+
+test('PBq1229b-17: a tab of an old drawing that the present session does not have leaves the shown one', async () => {
+  const t = await boot({ gitAnswers: GIT, open: true, files: { '/other/.claude/dock.json': JSON.stringify({ tabs: ['overview', 'help'] }) } }); await t.fire('session.start')
+  const old = tabBar(await pane(t)).find((b) => b.key === 'tab-notes'); t.api.state.root = '/other'
+  await old.onPress(); const tree = await pane(t); assert.deepEqual([tabBar(tree).map((b) => b.key), shown(tree)], [['tab-overview', 'tab-help'], 'overview'])
+})
+
+test('PBq1229b-17: a tool that ends after /clear does not put the old session before the new one', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn, wait = () => new Promise((r) => setTimeout(r, 5))
+  let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
+  const first = recordOf(t.api, 'sid').updatedAt; await wait()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one'); const { updatedAt } = recordOf(t.api, 'sid'); assert.ok(updatedAt > first) // the change itself is the last time of the old session
+  await wait(); end({}); await call
+  // the dock shows the newest record of the folder: the late call is in the old one, its time is as before
+  assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.equal(recordOf(t.api, 'sid').updatedAt, updatedAt); assert.ok(recordOf(t.api, 'two').updatedAt >= updatedAt)
+  await wait(); t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['a.js']); assert.ok(recordOf(t.api, 'sid').updatedAt >= recordOf(t.api, 'two').updatedAt); assert.ok(recordOf(t.api, 'sid').updatedAt > updatedAt) // back again it goes on, with the call
+})
+
+test('PBq1229b-17: after a late call the old session still takes over what another process wrote', async () => {
+  const t = await boot({ gitAnswers: GIT }); await t.fire('session.start'); await turn(t, 'one')
+  const hook = t.handlers.find((h) => h.event === 'tool.call').fn
+  let end; const call = hook(t.api.$, TOOL, () => new Promise((r) => { end = r })); await settle()
+  t.api.state.sessionId = 'two'; await turn(t, 'new one'); await new Promise((r) => setTimeout(r, 20)); end({}); await call
+  const rec = recordOf(t.api, 'sid'); rec.updatedAt += 1; rec.state.modules.overview.away.files = ['theirs.js'] // newer than the last save, by its time
+  t.api.fs.set('/h/.claude/session-dock/sessions/sid.json', JSON.stringify(rec))
+  t.api.state.sessionId = 'sid'; await turn(t, 'back'); assert.deepEqual(counted(recordOf(t.api, 'sid')), ['theirs.js'])
+})
+
+test('PBq1229b-17: a Reset from the page waits for a change of the folder that began while its command was read', async () => {
+  const t = await moving(), run = t.api.$.process.run, read = t.api.$.fs.read; let go, late, on, armed = false
+  t.api.$.process.run = async (argv, o) => {
+    const line = argv.join(' ')
+    if (o.cwd === '/other' && line.includes('rev-parse --verify')) { await new Promise((r) => { go = r }); return { exitCode: 128, stdout: '' } }
+    if (armed && o.cwd === '/proj' && line.includes('rev-parse --short HEAD')) await new Promise((r) => { late = r }) // asked in the old folder, it would take longer than the change
+    return run(argv, o)
+  }
+  const file = '/h/.claude/session-dock/cmd/sid.json'; t.api.fs.set(file, JSON.stringify({ reset: Date.now() + 1000 }))
+  t.api.$.fs.read = async (p) => { if (p === file) await new Promise((r) => { on = r }); return read(p) }
+  const tick = t.api.log.timers[0].fn(); await settle(); assert.ok(on) // the timer has asked for the session and reads the command
+  t.api.state.root = '/other'; const change = pane(t); await settle(); assert.ok(go)
+  armed = true; on(); await settle(); go(); await settle(); late?.(); await change; await tick; await settle(); await turn(t, 'two')
+  assert.equal(late, undefined); assert.equal(recordOf(t.api, 'sid').state.head, 'def5678')
 })
 
 test('PBq1229b-12: what a killed note write left goes after 30 days, and nothing else in the notes folders', async () => {

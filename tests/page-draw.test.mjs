@@ -144,6 +144,7 @@ test('a reset that did not reach the dock says so', async () => {
   assert.deepEqual(p.alerts, []); await p.later(); await p.answer('/state', state())
   p.nodes.reset.onclick(); await settle(); await p.fail('/reset', 'POST'); assert.deepEqual(p.alerts, ['Not reset: the dock does not answer'])
   p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 404 }); assert.deepEqual(p.alerts.slice(1), ['Not reset: the dock has no record of this session'])
+  p.nodes.reset.onclick(); await settle(); await p.answer('/reset', null, { method: 'POST', status: 409 }); assert.equal(p.alerts.at(-1), 'Not reset: this session has ended') // PBq1229b-18
 })
 
 test('reset names the session that is shown, also when a poll changed only that', async () => {

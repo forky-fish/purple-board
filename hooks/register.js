@@ -96,14 +96,19 @@ export function buildTabs(globalConfig, projectConfig) {
 export const KEEP_RECORDS_MS = 30 * 24 * 3600 * 1000
 
 export async function pruneRecords($, dir, now = Date.now()) {
+  await prune($, dir + '/sessions', /\.(json|tmp)$/, now)
+  // only what a note write that was killed left, `<file>.md.<id>.tmp`: never a note
+  for (const folder of ['/notes', '/notes/projects']) await prune($, dir + folder, /\.md\.[\w-]+\.tmp$/, now)
+}
+
+async function prune($, base, name, now) {
   try {
-    const base = dir + '/sessions'
     for (const entry of await $.fs.list(base)) {
-      if (entry.kind === 'file' && /\.(json|tmp)$/.test(entry.name) && now - entry.mtimeMs > KEEP_RECORDS_MS) {
+      if (entry.kind === 'file' && name.test(entry.name) && now - entry.mtimeMs > KEEP_RECORDS_MS) {
         try { await $.fs.remove(base + '/' + entry.name) } catch { /* next start */ }
       }
     }
-  } catch { /* no records yet */ }
+  } catch { /* no such folder yet */ }
 }
 
 // The state, tabs and record of one session. `last` is the session the dock followed before, if any.

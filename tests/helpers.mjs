@@ -20,21 +20,36 @@ export function tmp(prefix = 'sdock-') {
   return fs.mkdtempSync(path.join(run, prefix))
 }
 
-const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* a later start tries again */ } }
+// rmSync stops at the first thing it cannot remove. Then every folder is made writable and its entries go one by one. Links
+// are not followed: lstat decides what a folder is. What still stays is for a later start.
+export function remove(at) {
+  try { return fs.rmSync(at, { recursive: true, force: true }) } catch { /* one by one */ }
+  try {
+    if (!fs.lstatSync(at).isDirectory()) return
+    fs.chmodSync(at, 0o700)
+    for (const name of fs.readdirSync(at)) remove(path.join(at, name))
+    fs.rmdirSync(at)
+  } catch { /* a later start tries again */ }
+}
 const gone = (pid) => { try { process.kill(pid, 0); return false } catch (e) { return e.code === 'ESRCH' } }
 
 const pidSpace = () => { try { return fs.readlinkSync('/proc/self/ns/pid').match(/\d+/)[0] } catch { return '0' } } // no /proc: macOS
 
-function startRun(base) {
+// A new folder <kind>-<pid>-<namespace>-…, after those of the same kind that a killed process left are gone.
+export function startFolder(base, kind) {
   const space = pidSpace()
   for (const name of fs.readdirSync(base)) {
-    const [, pid, from] = name.match(/^sdock-run-(\d+)-(\d+)-/) ?? [], dir = path.join(base, name)
+    const [, pid, from] = (name.startsWith(kind + '-') && name.slice(kind.length).match(/^-(\d+)-(\d+)-/)) || [], dir = path.join(base, name)
     const here = from === space
     if (!pid || (here && !gone(+pid))) continue
     const s = fs.lstatSync(dir, { throwIfNoEntry: false })
     if (s?.isDirectory() && s.uid === process.getuid() && Date.now() - s.mtimeMs > (here ? 1 : 6) * 3600_000) remove(dir)
   }
-  const dir = fs.mkdtempSync(path.join(base, `sdock-run-${process.pid}-${space}-`))
+  return fs.mkdtempSync(path.join(base, `${kind}-${process.pid}-${space}-`))
+}
+
+function startRun(base) {
+  const dir = startFolder(base, 'sdock-run')
   process.on('exit', () => remove(dir))
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => { remove(dir); process.kill(process.pid, signal) })
   return dir

@@ -56,9 +56,26 @@ test('a folder of another pid namespace goes by its age alone: an id from there 
   start(); assert.deepEqual(left(base), [])
 })
 
+test('what cannot be removed at once does not keep the rest: a read-only folder goes too, a link only itself', () => {
+  const base = tmp(), away = tmp(), locked = path.join(away, 'locked')
+  fs.mkdirSync(locked); fs.writeFileSync(path.join(locked, 'mine'), 'kept'); fs.chmodSync(locked, 0o500)
+  const code = `const ro = dir + '/a'; fs.mkdirSync(ro + '/deep', { recursive: true }); fs.writeFileSync(ro + '/deep/file', '1')
+    for (const at of [ro, dir]) { fs.symlinkSync(${JSON.stringify(locked)}, at + '/link'); fs.symlinkSync(${JSON.stringify(path.join(locked, 'mine'))}, at + '/file-link') }
+    fs.chmodSync(ro + '/deep', 0o500); fs.chmodSync(ro, 0o500); fs.mkdirSync(dir + '/z'); fs.writeFileSync(dir + '/z/file', '1'); tmp('sdock-y-')`
+  const r = spawnSync(process.execPath, args(code), { env: { ...process.env, TMPDIR: base }, encoding: 'utf8' })
+  try {
+    assert.equal(r.status, 0, r.stderr); assert.deepEqual(left(base), [])
+    assert.deepEqual([fs.readFileSync(path.join(locked, 'mine'), 'utf8'), fs.statSync(locked).mode & 0o777, fs.statSync(path.join(locked, 'mine')).mode & 0o200], ['kept', 0o500, 0o200])
+  } finally { fs.chmodSync(locked, 0o700) }
+})
+
+// The words in two parts, so that this file does not name itself.
+const DIRECT = new RegExp('mkd' + 'temp|tmp' + 'dir')
+// Files that need the word: it is in the source of a small project, whose tests look at the folder they are given.
+const NEED = ['mutate-cli.test.mjs']
 test('every test gets its folders from tmp()', () => {
-  const direct = 'mkd' + 'temp'
+  assert.match("fs.mkdirSync(os.tmp" + "dir() + '/x')", DIRECT); assert.doesNotMatch('env: { TMPDIR: base }', DIRECT)
   for (const file of fs.readdirSync(path.join(ROOT, 'tests'))) {
-    if (file !== 'helpers.mjs') assert.ok(!fs.readFileSync(path.join(ROOT, 'tests', file), 'utf8').includes(direct), file)
+    if (file !== 'helpers.mjs' && !NEED.includes(file)) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'tests', file), 'utf8'), DIRECT, file)
   }
 })

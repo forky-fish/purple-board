@@ -13,12 +13,16 @@ const { notePath, slug } = await import(path.join(ROOT, 'hooks', 'modules', 'not
 const el = Object.fromEntries(['Box', 'Text', 'Button', 'Input', 'Markdown', 'Code', 'Link'].map((k) => [k, (p) => ({ t: k, ...p })]))
 const root = '/p/my_app'
 
-function fakeFs(host) {
-  const call = (name, p, fn) => { try { return fn() } catch (e) { throw new Error(`session-dock: $.fs.${name}(${p}) failed: ${e.code}`) } }
+function fakeFs(host, home) {
+  // what changes a file stays in the folder of the test, whatever the code asks for
+  const homes = [home, fs.realpathSync(home)] // the code writes to the path as given and to the real one
+  const own = (p) => { if (!homes.some((h) => path.resolve(p).startsWith(h + path.sep))) throw new Error('outside the test: ' + p) }
+  const call = (name, p, fn) => { if (['write', 'remove', 'rename'].includes(name)) own(p); try { return fn() } catch (e) { throw new Error(`session-dock: $.fs.${name}(${p}) failed: ${e.code}`) } }
   const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text, { mode: 0o600 }) }
   return {
     read: async (p) => { if (host.deny?.test(p)) throw new Error(`session-dock: $.fs.read(${p}) failed: EACCES`); return call('read', p, () => fs.readFileSync(p, 'utf8')) },
     write: async (p, text) => {
+      own(p); (host.writes ??= []).push(p)
       if (host.full) { put(p, text.slice(0, text.length / 2)); throw new Error(`session-dock: $.fs.write(${p}) failed: ENOSPC`) }
       call('write', p, () => put(p, text))
     },
@@ -26,12 +30,13 @@ function fakeFs(host) {
     list: async (p) => call('list', p, () => fs.readdirSync(p).map((name) => ({ name, kind: 'file', mtimeMs: Date.now() }))),
     ...(!host.old && {
       stat: async (p, o) => call('stat', p, () => {
+        if (host.noStat?.test(p)) throw Object.assign(new Error(), { code: 'EACCES' })
         const isLink = fs.lstatSync(p).isSymbolicLink(), there = fs.existsSync(p)
         return { kind: there ? 'file' : 'other', isLink, ...(o?.resolve && there && { realPath: fs.realpathSync(p) }) }
       }),
       remove: async (p) => call('remove', p, () => fs.unlinkSync(p)),
       rename: async (from, to) => {
-        call('rename', from, () => fs.lstatSync(from))
+        own(to); call('rename', from, () => fs.lstatSync(from))
         if (host.noRename) throw new Error(`session-dock: $.fs.rename(${from}) failed: EIO`)
         if (fs.existsSync(to) && !fs.lstatSync(to).isFile()) throw new Error(`session-dock: $.fs.rename: ${from} refused: it replaces a file, not a link or a directory`)
         call('rename', from, () => fs.renameSync(from, to))
@@ -42,17 +47,18 @@ function fakeFs(host) {
 
 // The real core with an open pane on the Notes tab.
 async function plugin(t, host = {}) {
-  const home = tmp(), dir = path.join(home, '.claude', 'session-dock')
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const real = tmp(), home = path.join(tmp(), 'link'), dir = path.join(home, '.claude', 'session-dock')
+  fs.symlinkSync(real, home) // as on macOS, where the temporary folder is behind a link
+  t.after(() => fs.rmSync(real, { recursive: true, force: true }))
   const at = (file) => path.join(dir, file)
   const files = { project: notePath({ dir, root }, 'project'), global: notePath({ dir, root }, 'global'), old: at(`notes/projects/${slug(root)}.md`), record: at('sessions/sid.json') }
   fs.mkdirSync(path.dirname(files.project), { recursive: true }); fs.mkdirSync(at('sessions'))
   fs.writeFileSync(at('config.json'), '{"tabs":["notes"]}')
   host.setup?.(files)
   const $ = {
-    fs: fakeFs(host), env: { get: async (k) => (k === 'HOME' ? home : undefined) },
+    fs: fakeFs(host, home), env: { get: async (k) => (k === 'HOME' ? home : undefined) },
     session: { root: async () => root, id: async () => 'sid', model: async () => 'm', turns: async () => 1, messages: async () => [], usage: async () => ({ startedAt: 1, context: { percent: 1, tokens: 1, window: 2 }, rateLimits: [] }) },
-    process: { run: async (argv) => { if (argv[0] !== 'test') return { exitCode: 128, stdout: '' }; const r = spawnSync(argv[0], argv.slice(1)); return { exitCode: r.status, stdout: '' } } },
+    process: { run: async (argv) => { if (argv[0] !== 'test') return { exitCode: 128, stdout: '' }; if (host.ask) return host.ask(); const r = spawnSync(argv[0], argv.slice(1)); return { exitCode: r.status, stdout: '' } } },
     command: { register: async () => {} }, clock: { every: () => {} }, agent: { list: async () => [] },
     ui: { invalidate: () => {}, close: async () => {}, open: async () => {}, panes: async () => [{ id: 'session-dock' }], resolve: () => el },
   }
@@ -176,4 +182,29 @@ test('a host without rename (before 2.1.333) writes as before and leaves no othe
   await p.fire('session.end')
   assert.deepEqual([names(p.files.project), names(p.files.global), names(p.files.record)], [folder, ['global.md', 'projects'], ['sid.json']])
   assert.equal(JSON.parse(read(p.files.record)).v, 2)
+})
+
+// PBq1229b-12: the five gaps the review of #32 found.
+test('the new file is made next to the file behind the link, and has another name each time', async (t) => {
+  const p = await plugin(t, { setup: twoLists }), target = path.join(path.dirname(p.files.global), 'elsewhere', 'mine.md')
+  fs.mkdirSync(path.dirname(target)); fs.writeFileSync(target, '- [ ] linked\n'); fs.rmSync(p.files.global); fs.symlinkSync('elsewhere/mine.md', p.files.global)
+  p.host.writes = []; await p.add('global', 'b'); await p.add('global', 'c')
+  assert.equal(p.host.writes.length, 2); assert.equal(new Set(p.host.writes).size, 2)
+  for (const w of p.host.writes) { assert.equal(path.dirname(w), path.dirname(fs.realpathSync(target))); assert.match(path.basename(w), /^mine\.md\.\w+\.tmp$/) }
+  assert.equal(read(target), '- [ ] linked\n- [ ] b\n- [ ] c\n')
+})
+
+test('a file whose state cannot be asked is not taken for a missing one', async (t) => {
+  const p = await plugin(t, { setup: twoLists }), before = read(p.files.project), folder = names(p.files.project)
+  p.host.noStat = /my-app-[0-9a-f]{8}\.md$/; p.host.writes = []; await p.add('project', 'new')
+  assert.deepEqual([read(p.files.project), names(p.files.project), p.host.writes], [before, folder, []])
+  assert.match(await p.text(), /note not saved: EACCES/)
+})
+
+test('only the answer "no" makes a file read-only: a question that cannot run or fails does not', async (t) => {
+  for (const [what, ask, saved] of [['cannot run', () => { throw new Error('spawn test ENOENT') }, true], ['ends with 2', () => ({ exitCode: 2, stdout: '' }), true], ['says no', () => ({ exitCode: 1, stdout: '' }), false]]) {
+    const p = await plugin(t, { setup: twoLists, ask }); await p.add('project', 'new')
+    assert.equal(read(p.files.project), saved ? '- [ ] mine\n- [ ] new\n' : '- [ ] mine\n', what)
+    if (!saved) assert.match(await p.text(), /note not saved: the file is read-only/)
+  }
 })

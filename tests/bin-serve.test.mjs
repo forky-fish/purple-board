@@ -3,7 +3,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { BIN, ROOT, tmp, request, startServer } from './helpers.mjs'
 
 const NOW = () => Date.now()
@@ -359,4 +359,21 @@ test('PBq1229b-8: /state says "refused" for a card whose real path is outside th
   fs.rmSync(card); fs.writeFileSync(card, 'my card'); assert.equal((await s.parse('/state')).card, 'my card'); s.stop()
   const own = await start({ env: { SESSION_DOCK_FILE: secret }, records: [{ view: { session: { id: 's1' } } }] }); fs.mkdirSync(path.dirname(secret), { recursive: true }); fs.writeFileSync(secret, 'SECRET')
   assert.equal((await own.parse('/state')).card, 'SECRET'); own.stop(); fs.rmSync(path.dirname(secret), { recursive: true, force: true })
+})
+
+test('PBq1229b-9: /state sends the card without control characters, as the terminal view shows it', async () => {
+  const s = await start({ card: '# a\u202eb\x1b[31mc\r\n\td\n', records: [{ view: { session: { id: 's1' } } }] })
+  assert.equal((await s.parse('/state')).card, '# ab[31mc\n\td\n'); s.stop()
+})
+
+test('PBq1229b-18: a reset for a session that has ended is refused, in the page and in the terminal', async () => {
+  const quiet = NOW() - 5 * 60000, s = await start({ live: [{ sessionId: 'on' }], records: [{ updatedAt: quiet - 1000, view: { session: { id: 'on' } } }, { updatedAt: quiet, view: { session: { id: 'over' } } }, { updatedAt: NOW() - 20000, view: { session: { id: 'fresh' } } }] })
+  const asked = () => { try { return fs.readdirSync(path.join(s.home, 'cmd')).sort() } catch { return [] } }, code = async (session) => (await s.post('/reset', { session })).status
+  const cli = (id) => spawnSync(process.execPath, [BIN, 'reset', s.proj, '--session', id], { env: { ...process.env, SESSION_DOCK_HOME: s.home }, encoding: 'utf8' }).stdout.trim()
+  assert.equal(await code('over'), 409); assert.equal(cli('over'), 'this session has ended'); assert.deepEqual(asked(), [])
+  assert.equal(await code('none'), 404); assert.deepEqual(asked(), [])
+  assert.equal(await code('on'), 204); assert.deepEqual(asked(), ['on.json'])
+  assert.equal(await code('fresh'), 204); assert.equal(cli('fresh'), 'reset requested') // written just now: it runs, whatever the list says
+  const live = path.join(s.base, '.claude', 'sessions'); fs.rmSync(live, { recursive: true }); assert.equal(await code('over'), 204) // nobody knows
+  fs.mkdirSync(live); assert.equal(await code('over'), 204); s.stop()
 })

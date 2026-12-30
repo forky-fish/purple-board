@@ -82,12 +82,11 @@ function inline(s) {
 
 function renderTable(rows, width) {
   const cells = rows
-    .filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r))
-    .map((r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+    .map((r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()))
+    .filter((r, i) => i !== 1 || !r.every((c) => /^:?-+:?$/.test(c))); // the line below the head, as in web/index.html
   const out = [];
   // Narrow sidebar: render each row as "key: value" pairs instead of a grid.
   const [head, ...body] = cells;
-  if (!head) return []; // only separator rows
   if (!body.length) return head.map((c) => inline(c));
   if (head.length === 2) {
     // Key/value table: one line per row.
@@ -417,14 +416,18 @@ function init(dir) {
 }
 
 // Ask the plugin (which polls ~/.claude/session-dock/cmd/<session id>.json) to start a new window.
-// `id`: the session to reset, whatever its age; without one the session this view shows.
+// `id`: the session to reset, whatever its age; without one the session this view shows. Returns the status for /reset.
+// A session that has ended would drop the request at its next start, so it gets none. A record written a moment ago
+// means that it runs: after /clear an older version of the plugin goes on under the id that is no longer listed.
 function resetWindow(dir, id) {
   const record = id === undefined ? readState(dir) : allRecords(Infinity).find((r) => r.view.session.id === id);
-  if (!record || !/^[\w-]+$/.test(record.view.session.id)) return false; // the id becomes a file name
+  if (!record || !/^[\w-]+$/.test(record.view.session.id)) return 404; // the id becomes a file name
+  const live = liveSessions();
+  if (live.size && !live.has(record.view.session.id) && Date.now() - record.updatedAt > 60_000) return 409;
   const file = path.join(HOME_DIR, 'cmd', `${record.view.session.id}.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ reset: Date.now() }));
-  return true;
+  return 204;
 }
 
 // Browser-view guard (PB-2): answer only to our own loopback names, and accept writes only from
@@ -456,7 +459,7 @@ function serve(dir) {
     const url = req.url.split('?')[0];
     if (url === '/state') {
       const record = readState(dir), card = readCard(dir);
-      return json(200, record ? { ...record, card: card.text ?? card.refused ?? '' } : {});
+      return json(200, record ? { ...record, card: clean(card.text ?? card.refused ?? '') } : {});
     }
     if (url === '/sessions') return json(200, { rows: sessionRows(), current: (readState(dir) || { view: { session: {} } }).view.session.id });
     if (url === '/notes' && req.method === 'GET') return json(200, notesPayload(dir));
@@ -475,7 +478,7 @@ function serve(dir) {
         return res.end(body);
       } catch { res.writeHead(404); return res.end(); }
     }
-    if (url === '/reset' && req.method === 'POST') return readBody(req, (body) => { res.writeHead(resetWindow(dir, body.session) ? 204 : 404); res.end(); });
+    if (url === '/reset' && req.method === 'POST') return readBody(req, (body) => { res.writeHead(resetWindow(dir, body.session)); res.end(); });
     if (url !== '/') { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(page);
@@ -583,8 +586,8 @@ function allowedArtifactFile(file) {
   return [...allRecords(), wantedSession && readState()].some((r) => artifactItems(r).some((i) => i.file_path === file));
 }
 
-// Recently active sessions (24 h), joined with Claude Code's live session files.
-function sessionRows() {
+// Claude Code's own files of the sessions that run; empty when there are none to read.
+function liveSessions() {
   const live = new Map();
   const liveDir = path.join(HOME_DIR, '..', 'sessions');
   try {
@@ -593,6 +596,12 @@ function sessionRows() {
       if (info && info.sessionId) live.set(info.sessionId, info);
     }
   } catch { /* no live sessions */ }
+  return live;
+}
+
+// Recently active sessions (24 h), joined with the live ones.
+function sessionRows() {
+  const live = liveSessions();
   const order = { busy: 0, waiting: 0, idle: 1, gone: 2 };
   const rows = [];
   for (const r of allRecords()) {
@@ -639,7 +648,7 @@ switch (cmd) {
   case 'render': console.log(render(dir, width())); break;
   case 'init': init(dir); break;
   case 'serve': serve(dir); break;
-  case 'reset': console.log(resetWindow(dir) ? 'reset requested' : 'no session found for this directory'); break;
+  case 'reset': console.log({ 204: 'reset requested', 404: 'no session found for this directory', 409: 'this session has ended' }[resetWindow(dir)]); break;
   default:
     console.error('usage: session-dock open|watch|render|init|serve|reset [dir] [--session <id>]');
     process.exit(2);

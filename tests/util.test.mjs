@@ -188,3 +188,20 @@ test('cleaning: wraps every constructor docs/modules.md names, and no other', ()
   assert.deepEqual(Object.keys(el).sort(), names.sort())
   for (const name of names) assert.deepEqual(el[name]({ label: '\x1b[1mx', children: ['\x07y'] }), { label: 'x', children: ['y'] }, name)
 })
+
+test('PBq1229b-20: UTF-8 read as Latin-1 keeps its text: a later byte of a character opens no sequence', () => {
+  const wrong = (text) => Buffer.from(text).toString('latin1'), read = (text) => u.printable(wrong(text))
+  const only = (text) => wrong(text).replace(/[\x80-\x9f]/g, '') // what CONTROL alone leaves
+  for (const text of ['Straße, dann Übung', 'Wort” dann Übung', '‘a’ dann Übung', '😝 dann Übung', '🎐 dann Übung', 'Ûber', 'Û1;31m', 'Đ dann Übung', '😛a']) assert.equal(read(text), only(text), text) // second, third, fourth byte
+  assert.equal(u.printable(wrong('Straße, ') + '\x9fsecret\x9c' + wrong('dann Übung')), only('Straße, dann Übung')) // a real one in it goes
+  assert.equal(u.printable('a\x9dtitle\x9cb'), 'ab'); assert.equal(u.printable('\xc3\x9f\x9b31mx'), '\xc3x') // a sequence after a whole character
+})
+
+test('PBq1229b-20: an end on its own and a screen title leave nothing', () => {
+  const E = '\x1b', ST = E + '\\'
+  for (const [text, want] of [
+    [`a ${ST} b`, 'a  b'], [`a${E}Ptmux;${E}[31mx${ST}b`, 'axb'], // a string that another sequence cut short
+    [`a${E}kvim file${ST}b`, 'ab'], [`a${E}kvim\x07b`, 'ab'], [`a${E}kvim\nnext`, 'a\nnext'], [`a${E}kvim\r\nnext`, 'a\r\nnext'],
+    ['C:\\dir k\\ \\', 'C:\\dir k\\ \\'],
+  ]) assert.equal(u.printable(text), want, JSON.stringify(text))
+})

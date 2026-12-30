@@ -102,9 +102,9 @@ test('pruneRecords: only .json and .tmp files of kind file older than 30 days (e
   const now = 10 * 365 * DAY
   const entries = [
     { name: 'old.json', kind: 'file', mtimeMs: now - 30 * DAY - 1 }, { name: 'edge.json', kind: 'file', mtimeMs: now - 30 * DAY }, { name: 'new.json', kind: 'file', mtimeMs: now },
-    { name: 'old.txt', kind: 'file', mtimeMs: 0 }, { name: 'cut.json.x1.tmp', kind: 'file', mtimeMs: 0 }, { name: 'dir.json', kind: 'dir', mtimeMs: 0 }, { name: 'bad.json', kind: 'file', mtimeMs: 0 },
+    { name: 'old.txt', kind: 'file', mtimeMs: 0 }, { name: 'old.json.bak', kind: 'file', mtimeMs: 0 }, { name: 'cut.tmp.md', kind: 'file', mtimeMs: 0 }, { name: 'cut.json.x1.tmp', kind: 'file', mtimeMs: 0 }, { name: 'dir.json', kind: 'dir', mtimeMs: 0 }, { name: 'bad.json', kind: 'file', mtimeMs: 0 },
   ]
-  const $ = { fs: { list: async (d) => { assert.equal(d, '/d/sessions'); return entries }, remove: async (p) => { if (p.endsWith('bad.json')) throw new Error('x'); removed.push(p) } } }
+  const $ = { fs: { list: async (d) => (d === '/d/sessions' ? entries : []), remove: async (p) => { if (p.endsWith('bad.json')) throw new Error('x'); removed.push(p) } } }
   await pruneRecords($, '/d', now)
   assert.deepEqual(removed, ['/d/sessions/old.json', '/d/sessions/cut.json.x1.tmp']) // .tmp: what a write that was killed left
   await pruneRecords({ fs: { list: async () => { throw new Error('no dir') } } }, '/d')
@@ -1106,4 +1106,15 @@ test('PBq1229b-17: a Reset from the page waits for a change of the folder that b
   t.api.state.root = '/other'; const change = pane(t); await settle(); assert.ok(go)
   armed = true; on(); await settle(); go(); await settle(); late?.(); await change; await tick; await settle(); await turn(t, 'two')
   assert.equal(late, undefined); assert.equal(recordOf(t.api, 'sid').state.head, 'def5678')
+})
+
+test('PBq1229b-12: what a killed note write left goes after 30 days, and nothing else in the notes folders', async () => {
+  const { pruneRecords } = await load(), now = 10 * 365 * DAY, removed = [], old = (name, kind = 'file') => ({ name, kind, mtimeMs: now - 31 * DAY })
+  const entries = {
+    '/d/notes': [old('global.md.mabc12.tmp'), old('global.md.77-1700.tmp'), old('global.md'), old('projects', 'dir'), old('x.md.a.tmp', 'dir'), old('mine.tmp'), old('list.json'), old('a.md.b.tmp.md'), { ...old('global.md.young.tmp'), mtimeMs: now - 30 * DAY }],
+    '/d/notes/projects': [old('app-12345678.md.q.tmp'), old('app-12345678.md'), old('app.md')],
+  }
+  const $ = { fs: { list: async (d) => { if (!entries[d]) throw new Error('no dir'); return entries[d] }, remove: async (p) => { if (p.includes('.77-')) { removed.push('tried'); throw new Error('x') } removed.push(p) } } }
+  await pruneRecords($, '/d', now) // no folder of records: the notes are looked at all the same
+  assert.deepEqual(removed, ['/d/notes/global.md.mabc12.tmp', 'tried', '/d/notes/projects/app-12345678.md.q.tmp'])
 })

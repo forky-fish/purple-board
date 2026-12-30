@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmp as newFolder } from './helpers.mjs'
 
@@ -83,4 +83,27 @@ test('what the tests leave in the temporary folder goes with every run, also aft
   assert.deepEqual(fs.readdirSync(base), [])
   const runs = fs.readFileSync(seen, 'utf8').trim().split('\n'); assert.equal(runs.length, 4)
   assert.ok(runs.every((l) => l.startsWith('0 ' + base + '/')), runs.join(', ')) // empty at the start of every run
+})
+
+test('PBq1229b-15: a read-only folder that the tests leave does not end the run and goes', (t) => {
+  const dir = tmp(t), base = tmp(t), seen = path.join(tmp(t), 'seen')
+  project(dir, `import fs from 'node:fs'\nconst at = process.env.TMPDIR\nfs.appendFileSync(${JSON.stringify(seen)}, fs.readdirSync(at).length + '\\n'); fs.mkdirSync(at + '/ro'); fs.writeFileSync(at + '/ro/file', '1'); fs.chmodSync(at + '/ro', 0o500)`)
+  const r = run(dir, ['a.mjs', '--jobs', '1'], { TMPDIR: base })
+  assert.match(r.out, /a\.mjs: 2 mutants, 2 killed, 0 survived, 0 timeout/, r.err)
+  assert.deepEqual([fs.readdirSync(base), fs.readFileSync(seen, 'utf8')], [[], '0\n0\n0\n0\n'])
+})
+
+test('PBq1229b-15: the folder of a killed run goes at a later start, when it is old and its process is gone', async (t) => {
+  const dir = tmp(t), base = tmp(t); project(dir)
+  const env = { ...process.env, TMPDIR: base }; delete env.NODE_TEST_CONTEXT
+  const child = spawn(process.execPath, [SCRIPT, 'a.mjs', '--jobs', '1'], { cwd: dir, env, stdio: 'ignore' }), end = new Promise((r) => child.once('close', r))
+  while (!fs.readdirSync(base).length && child.exitCode === null) await new Promise((r) => setTimeout(r, 5))
+  child.kill('SIGKILL'); await end
+  const [killed] = fs.readdirSync(base); assert.match(killed, /^sd-mutate-\d+-\d+-/)
+  const space = killed.split('-')[3], lives = `sd-mutate-${process.pid}-${space}-lives`, others = [lives, 'sd-mutate-other', `sdock-run-${killed.split('-')[2]}-${space}-x`]
+  const old = (name) => { const at = new Date(Date.now() - 61 * 60000); fs.utimesSync(path.join(base, name), at, at) }
+  for (const name of others) { fs.mkdirSync(path.join(base, name)); old(name) }
+  const again = () => { const r = run(dir, ['a.mjs', '--jobs', '1', '--limit', '1'], { TMPDIR: base }); assert.equal(r.status, 0, r.err); return fs.readdirSync(base).sort() }
+  assert.deepEqual(again(), [killed, ...others].sort()) // it is young
+  old(killed); assert.deepEqual(again(), [...others].sort())
 })

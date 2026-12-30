@@ -11,4 +11,4 @@ Merged: #12-#48, #50, purple-orchestrator #904, #937, #955, #957, #961 (lines -1
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Open the pull request of -19 when `gate19a` and `gate19b` are green and #51 is merged, take `main` into #54 after #53, report `gate12l` to brain:5 (#53), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.
+Open the pull request of -19 (green, text `pb19.md`) when #51 is merged; after #53 push C1 of #54 with `main` (`gate17c`), report `gate12l` to brain:5 (#53), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.

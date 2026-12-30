@@ -45,7 +45,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - purple-orchestrator #961 is merged: lines -19 (after -18) and -20. #963 (worktree `pb-orch-q1229b6`) has line -21, the notes of the review of #49.
 - Merge order (brain:1): #51, #49 (approved), #52, #53. 
 `pb-q1229b-suite5` is green: #49, #50, #51 and -17 on `main` `b64b58b`; the numbers are in the texts.
-Next: the pull request of -19 (worktree `pbq1229b-19`, red `7c5727c`, change `487bc94` and a test after it, `pb-q1229b-gate19a`, `-gate19b`, text `pb19.md`, looked at in Firefox) after #51, on which it is built.
+Next: the pull request of -19 (worktree `pbq1229b-19`, head `009e142`, local; `gate19a`, `gate19b` green, 336/336, 20/20, text `pb19.md` complete) after the merge of #51, on which it is built.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

@@ -11,7 +11,7 @@ async function overview({ commits = [], plan, usage = {} } = {}) {
   const state = { updatedAt: Date.now(), state: { modules: { plan } }, view: { session: {}, usage, git: {}, commits } }
   vm.runInNewContext(script, { document: { getElementById: node }, localStorage: { getItem: () => null }, setInterval: () => {}, fetch: async () => ({ json: async () => state }) })
   await new Promise(setImmediate)
-  return node('app').innerHTML
+  return (node('app').innerHTML + node('ov').innerHTML)
 }
 
 test('page overview: more commits than were read say so', async () => {

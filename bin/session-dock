@@ -279,10 +279,10 @@ function allRecords(maxAgeMs = RECENT_MS) {
 const realPath = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
 
 // The newest record of this folder. A link to the folder is the same one; a folder that is gone goes by its name.
-function newestIn(dir) {
+function newestIn(dir, maxAgeMs) {
   const real = realPath(dir);
   const same = ({ cwd }) => cwd === dir || (real !== null && path.isAbsolute(String(cwd)) && realPath(cwd) === real);
-  return allRecords().filter((r) => same(r.view.session)).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+  return allRecords(maxAgeMs).filter((r) => same(r.view.session)).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 
 // The session this view shows: the chosen one, else the newest of this folder.
@@ -507,7 +507,12 @@ function pathHash(root) {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 // The plugin names the file after the folder as its session has it, which can be the other side of a link.
-const notesRoot = (dir) => newestIn(dir)?.view.session.cwd ?? realPath(dir) ?? dir;
+// That session can be days old. Without a record a file under the given name counts, else the real path names it.
+function notesRoot(dir) {
+  const last = newestIn(dir, Infinity);
+  if (last) return last.view.session.cwd;
+  return [notesFile(dir, 'project'), oldNotesFile(dir)].some((f) => fs.existsSync(f)) ? dir : realPath(dir) ?? dir;
+}
 const notesFile = (dir, scope) => path.join(HOME_DIR, 'notes', scope === 'global' ? 'global.md' : path.join('projects', `${slug(dir)}-${pathHash(dir)}.md`));
 // The project's file from before the hash of the path: read while there is no file of its own, never written.
 const oldNotesFile = (dir) => path.join(HOME_DIR, 'notes', 'projects', `${slug(dir)}.md`);

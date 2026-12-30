@@ -57,7 +57,7 @@ test('session-dock: a folder and a link to it show the same session, whichever o
 })
 
 test('serve: through a link the page has the session and the notes that the plugin writes', async () => {
-  const at = folders(), { notePath } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js'))
+  const at = folders(), { notePath, slug } = await import(path.join(ROOT, 'hooks', 'modules', 'notes.js'))
   // the folder of the record, the given one, the hours since the last session, the folder that names the file
   for (const [recorded, given, hours, named] of [
     ['real/proj', 'at', 0, 'real/proj'], ['at', 'real/proj', 0, 'at'],
@@ -76,4 +76,7 @@ test('serve: through a link the page has the session and the notes that the plug
       assert.equal(fs.readFileSync(file, 'utf8'), '- [ ] mine\n- [ ] new\n'); assert.equal(fs.readdirSync(path.dirname(file)).length, 1) // no second file
     } finally { child.kill() }
   }
+  const home = tmp('sdock-home-'), old = path.join(home, 'notes', 'projects', slug(at('at')) + '.md'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, '- [ ] before\n')
+  const { child, port } = await startServer(at('at'), { env: { SESSION_DOCK_HOME: home } }) // no record, and a file from before the hash in the name
+  try { assert.deepEqual(JSON.parse((await request(port, 'GET', '/notes', { host: `127.0.0.1:${port}` })).body).project.map((n) => n.text), ['before']) } finally { child.kill() }
 })

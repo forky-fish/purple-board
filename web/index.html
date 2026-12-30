@@ -15,6 +15,8 @@ h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spa
 .row{display:flex;justify-content:space-between;align-items:center}
 button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--acc)}ul,ol{padding-left:20px;margin:6px 0}li{margin:2px 0}
+.card ol{--n:2;--w:calc((var(--n) + 1.5)*1ch);list-style:none}.card ol[style]{padding-left:var(--w)}
+.card ol>li::before{content:attr(data-n)".";float:left;box-sizing:border-box;width:var(--w);margin-left:calc(-1*var(--w));padding-right:.3em;text-align:right;overflow-wrap:anywhere}.card ol>li::after{content:"";display:block;clear:left}
 .card h1,.card h2,.card h3,.card h4,.card h5,.card h6{font-size:14px;text-transform:none;letter-spacing:0;color:var(--fg);margin:12px 0 4px}
 .card blockquote{margin:0;padding-left:10px;border-left:3px solid var(--line);color:var(--mut)}.card hr{border:0;border-top:1px solid var(--line);margin:12px 0}.nb{white-space:nowrap}
 .card table{display:block;overflow-x:auto;border-collapse:collapse;font-size:13px;margin:6px 0}.card th,.card td{border:1px solid var(--line);padding:3px 8px;text-align:left}.card pre{font:13px ui-monospace,monospace;background:var(--card);padding:8px;border-radius:4px;overflow-x:auto;margin:6px 0}
@@ -34,16 +36,17 @@ function meter(label,p){const known=Number.isFinite(p);p=known?Math.round(p):0;c
 // The card as the terminal view reads it: headings, lists, quotes, rules, tables, code fences. Every text goes through esc.
 function table(rows){const cells=rows.map(r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim())).filter((r,i)=>i!==1||!r.every(c=>/^:?-+:?$/.test(c)));
  return `<table>${cells.map((r,i)=>`<tr>${r.map(c=>i?`<td>${inl(c)}</td>`:`<th>${inl(c)}</th>`).join('')}</tr>`).join('')}</table>`}
-function md(t){let h='',list='',rows=[],code=null;
- const item=(tag,li)=>{if(list!==tag){end();h+=`<${tag}>`;list=tag}h+=li};
- const end=()=>{if(list)h+=`</${list}>`;if(rows.length)h+=table(rows);list='';rows=[]},pre=()=>`<pre>${esc(code.join('\n'))}</pre>`;
+function md(t){let h='',list='',lis='',long=0,rows=[],code=null;
+ // The number is drawn by the style sheet, as written, in a column for the longest one of the list (12 digits at most, then it wraps).
+ const item=(tag,li,n='')=>{if(list!==tag){end();list=tag}lis+=li;long=Math.max(long,n.length)};
+ const end=()=>{if(list)h+=`<${list}${long>2?` style="--n:${Math.min(long,12)}"`:''}>${lis}</${list}>`;lis='';long=0;if(rows.length)h+=table(rows);list='';rows=[]},pre=()=>`<pre>${esc(code.join('\n'))}</pre>`;
  for(const l of t.split('\n')){let m;
  if(/^```/.test(l)){end();if(code){h+=pre();code=null}else code=[]}
  else if(code)code.push(l);
  else if(/^\s*\|/.test(l)){if(list)end();rows.push(l)}
  else if((m=l.match(/^(#{1,6})\s+(.*)/))){end();h+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`}
  else if((m=l.match(/^\s*[-*+]\s+(\[[ xX]\]\s+)?(.*)/)))item('ul',`<li>${m[1]?(/x/i.test(m[1])?'☑ ':'☐ '):''}${inl(m[2])}</li>`);
- else if((m=l.match(/^\s*(\d+)[.)]\s+(.*)/)))item('ol',`<li value="${m[1]}">${inl(m[2])}</li>`);
+ else if((m=l.match(/^\s*(\d+)[.)]\s+(.*)/)))item('ol',`<li value="${m[1]}" data-n="${m[1]}">${inl(m[2])}</li>`,m[1]);
  else if((m=l.match(/^>\s?(.*)/))){end();h+=`<blockquote>${inl(m[1])||'<br>'}</blockquote>`}
  else if(/^\s*(-{3,}|\*{3,})\s*$/.test(l)){end();h+='<hr>'}
  else if(l.trim()){end();h+=`<p>${inl(l)}</p>`}

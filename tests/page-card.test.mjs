@@ -50,13 +50,13 @@ test('page card: a list, a table and a fence end each other; a list goes on afte
 const text = (html) => html.replace(/<[^>]*>/g, '')
 test('page card: the example leaves no raw mark of a list, a quote or a rule', async () => {
   const html = await drawn(fs.readFileSync(new URL('../examples/dock.md', import.meta.url), 'utf8') + '\n+ plus\n\n---\n')
-  assert.match(html, /<ol><li value="1">Focus ring[^<]*<\/li><li value="2">Open PR[^<]*<\/li><\/ol>/); assert.match(html, /<blockquote>Example data only\.<\/blockquote><ul><li>plus<\/li><\/ul><hr>$/)
+  assert.match(html, /<ol><li value="1" data-n="1">Focus ring[^<]*<\/li><li value="2" data-n="2">Open PR[^<]*<\/li><\/ol>/); assert.match(html, /<blockquote>Example data only\.<\/blockquote><ul><li>plus<\/li><\/ul><hr>$/)
   assert.doesNotMatch(text(html), /\d\. |\+|---/); assert.doesNotMatch(text(html), /&gt;/)
 })
 
 test('page card: a numbered list keeps the numbers as written, and other lines end it', async () => {
-  assert.equal(await drawn('3. a\n4) b\n\n7. c\n- d\n+ [x] e\n* [ ] f\n8. g\ntext\n1.no\n1 no'), '<ol><li value="3">a</li><li value="4">b</li><li value="7">c</li></ol><ul><li>d</li><li>☑ e</li><li>☐ f</li></ul><ol><li value="8">g</li></ol><p>text</p><p>1.no</p><p>1 no</p>')
-  assert.equal(await drawn('1. a\n| h |\n2. b\n# c\n3. d\n```\ne\n```'), '<ol><li value="1">a</li></ol><table><tr><th>h</th></tr></table><ol><li value="2">b</li></ol><h1>c</h1><ol><li value="3">d</li></ol><pre>e</pre>')
+  assert.equal(await drawn('3. a\n4) b\n\n7. c\n- d\n+ [x] e\n* [ ] f\n8. g\ntext\n1.no\n1 no'), '<ol><li value="3" data-n="3">a</li><li value="4" data-n="4">b</li><li value="7" data-n="7">c</li></ol><ul><li>d</li><li>☑ e</li><li>☐ f</li></ul><ol><li value="8" data-n="8">g</li></ol><p>text</p><p>1.no</p><p>1 no</p>')
+  assert.equal(await drawn('1. a\n| h |\n2. b\n# c\n3. d\n```\ne\n```'), '<ol><li value="1" data-n="1">a</li></ol><table><tr><th>h</th></tr></table><ol><li value="2" data-n="2">b</li></ol><h1>c</h1><ol><li value="3" data-n="3">d</li></ol><pre>e</pre>')
 })
 
 test('page card: quotes and rules as the terminal view reads them', async () => {
@@ -65,7 +65,7 @@ test('page card: quotes and rules as the terminal view reads them', async () => 
 
 test('page card: markup is escaped in each form, code and bold work there', async () => {
   const x = '<b onclick="x">`c` **d**', want = '&lt;b onclick=&quot;x&quot;&gt;<code>c</code> <b>d</b>'
-  for (const [mark, html] of [['1. ', `<ol><li value="1">${want}</li></ol>`], ['+ ', `<ul><li>${want}</li></ul>`], ['> ', `<blockquote>${want}</blockquote>`]]) assert.equal(await drawn(mark + x), html, mark)
+  for (const [mark, html] of [['1. ', `<ol><li value="1" data-n="1">${want}</li></ol>`], ['+ ', `<ul><li>${want}</li></ul>`], ['> ', `<blockquote>${want}</blockquote>`]]) assert.equal(await drawn(mark + x), html, mark)
 })
 
 test('page card: an option is not broken after its dashes, and its text has nothing added', async () => {
@@ -74,4 +74,18 @@ test('page card: an option is not broken after its dashes, and its text has noth
   for (const line of ['a--b c-d - e -- f ---g', 'x -', 'PR-12 2026-12-30']) assert.equal(await drawn(line), `<p>${line}</p>`)
   const line = 'use --watch or -v, not a-b'; assert.equal(text(await drawn(line)), line)
   assert.match(fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8'), /\.nb\{white-space:nowrap\}/)
+})
+
+test('PBq1229b-23: a list number is there as written, in a column as wide as the longest one', async () => {
+  const li = (n, text) => `<li value="${n}" data-n="${n}">${text}</li>`
+  assert.equal(await drawn('007. a\n8. b'), `<ol style="--n:3">${li('007', 'a')}${li('8', 'b')}</ol>`)
+  assert.equal(await drawn('1. a\n12345. b\n3. c'), `<ol style="--n:5">${li('1', 'a')}${li('12345', 'b')}${li('3', 'c')}</ol>`) // the longest, not the first or the last
+  assert.equal(await drawn('2147483648. a'), `<ol style="--n:10">${li('2147483648', 'a')}</ol>`)
+  const long = '9'.repeat(40); assert.equal(await drawn(long + '. a'), `<ol style="--n:12">${li(long, 'a')}</ol>`) // the text stays in the window
+  assert.equal(await drawn('1. a\n99. b'), `<ol>${li('1', 'a')}${li('99', 'b')}</ol>`) // as before
+  assert.equal(await drawn('12345. a\n- b\n1. c'), `<ol style="--n:5">${li('12345', 'a')}</ol><ul><li>b</li></ul><ol>${li('1', 'c')}</ol>`) // each list has its own
+  const css = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1]
+  assert.match(css, /\.card ol\{[^}]*list-style:none/); assert.match(css, /\.card ol\[style\]\{padding-left:var\(--w\)\}/)
+  assert.match(css, /\.card ol>li::before\{content:attr\(data-n\)"\.";float:left;/) // a float: a long first word stays beside its number, and so does the text beside a number of several lines
+  assert.match(css, /\.card ol>li::after\{[^}]*clear:left\}/) // the next item starts below such a number
 })

@@ -10,4 +10,4 @@ Merged: #12-#48, purple-orchestrator #904, #937, #955, #957, #961 (lines -11 to 
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Answer conditions of the reviews, remove the worktrees after the merges, then -12, -15 to -20; -12 and -17 wait for their gates (`gate12a`, `gate12b`, `gate17p`); -19 is next.
+Open the pull requests of -12, -17 and -19 when their gates are green (`gate12b`, `gate17p`, `gate19a`, `gate19b`), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.

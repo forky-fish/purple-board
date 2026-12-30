@@ -37,9 +37,10 @@ Merged: #12-#53, #55 (`main` `fa8a55b`). All runs in heavy-run, `pb-q1229b-` bef
 | PR | Line | Head | State |
 |---|---|---|---|
 | #54 | -17 | `b2d6141` | C1 of brain:7 and `main` are in; `gate17z1` and `gate17z2` run on it: numbers into `pb17.md` and to brain:7 |
+| #56 | -21 | `a077a8e` | in review, `gate21b` green (in `bwrap`) |
 
-- Merge order (brain:1): #54 is free.
-- PBq1229b-21 (worktree `pbq1229b-21`, red `552f3f5`, change `a077a8e`, local, `gate21b` runs in `bwrap`, text `pb21.md`) and PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `a2bd1a8`, local, `gate22b`, text `pb22.md`): PRs when green.
+- Merge order (brain:1): #54 and #56 are free.
+- PBq1229b-22 (worktree `pbq1229b-22`, red `4e15382`, change `a2bd1a8`, local, `gate22b`, text `pb22.md`): PR when green.
 - purple-orchestrator #968 (worktree `pb-orch-q1229b8`): register lines -23 and -24, notes of the reviews of #52, #53 and #55. Free to build when merged.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 

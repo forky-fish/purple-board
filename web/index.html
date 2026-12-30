@@ -14,8 +14,9 @@ h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spa
 .alarm{background:var(--bad);color:#fff;font-weight:600;padding:4px 10px;border-radius:6px;margin:8px 0}.spark{color:var(--acc);letter-spacing:1px}
 .row{display:flex;justify-content:space-between;align-items:center}
 button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
-button:hover{border-color:var(--acc)}ul{padding-left:20px;margin:6px 0}li{margin:2px 0}
+button:hover{border-color:var(--acc)}ul,ol{padding-left:20px;margin:6px 0}li{margin:2px 0}
 .card h1,.card h2,.card h3,.card h4,.card h5,.card h6{font-size:14px;text-transform:none;letter-spacing:0;color:var(--fg);margin:12px 0 4px}
+.card blockquote{margin:0;padding-left:10px;border-left:3px solid var(--line);color:var(--mut)}.card hr{border:0;border-top:1px solid var(--line);margin:12px 0}.nb{white-space:nowrap}
 .card table{display:block;overflow-x:auto;border-collapse:collapse;font-size:13px;margin:6px 0}.card th,.card td{border:1px solid var(--line);padding:3px 8px;text-align:left}.card pre{font:13px ui-monospace,monospace;background:var(--card);padding:8px;border-radius:4px;overflow-x:auto;margin:6px 0}
 .tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut)}.tabs button.on{color:var(--fg);border-bottom-color:var(--acc)}
 .srow{display:grid;grid-template-columns:14px 1fr auto;gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.srow.dim{opacity:.55}.srow .meta{grid-column:2/4;color:var(--mut)}
@@ -25,21 +26,26 @@ ul.tl{list-style:none;padding:0}
 </style></head><body><main><nav class="tabs" id="tabs"></nav><p class="alarm" id="off" hidden></p><div id="app"><p class="sub">loading…</p></div></main>
 <script>
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+// An option (--watch) is not broken after its dashes: a span does it, so copied text stays the same.
+const inl=s=>esc(s).replace(/(?<![\w-])--?\w+/g,'<span class="nb">$&</span>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
 const limit=r=>r.resetsAt&&Date.parse(r.resetsAt)<=Date.now()?undefined:r.percentUsed; // ended: not known until the next answer
 function meter(label,p){const known=Number.isFinite(p);p=known?Math.round(p):0;const c=p>=85?'var(--bad)':p>=65?'var(--warn)':'var(--ok)';
  return `<div class="meter"><span>${esc(label)}</span><div class="track"><div class="fill" style="width:${p}%;background:${c}"></div></div><span>${known?p+'%':'–'}</span></div>`}
-// The card as the terminal view reads it: headings, lists, tables, code fences. Every text goes through esc.
+// The card as the terminal view reads it: headings, lists, quotes, rules, tables, code fences. Every text goes through esc.
 function table(rows){const cells=rows.map(r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim())).filter((r,i)=>i!==1||!r.every(c=>/^:?-+:?$/.test(c)));
  return `<table>${cells.map((r,i)=>`<tr>${r.map(c=>i?`<td>${inl(c)}</td>`:`<th>${inl(c)}</th>`).join('')}</tr>`).join('')}</table>`}
-function md(t){let h='',list=false,rows=[],code=null;
- const end=()=>{if(list)h+='</ul>';if(rows.length)h+=table(rows);list=false;rows=[]},pre=()=>`<pre>${esc(code.join('\n'))}</pre>`;
+function md(t){let h='',list='',rows=[],code=null;
+ const item=(tag,li)=>{if(list!==tag){end();h+=`<${tag}>`;list=tag}h+=li};
+ const end=()=>{if(list)h+=`</${list}>`;if(rows.length)h+=table(rows);list='';rows=[]},pre=()=>`<pre>${esc(code.join('\n'))}</pre>`;
  for(const l of t.split('\n')){let m;
  if(/^```/.test(l)){end();if(code){h+=pre();code=null}else code=[]}
  else if(code)code.push(l);
  else if(/^\s*\|/.test(l)){if(list)end();rows.push(l)}
  else if((m=l.match(/^(#{1,6})\s+(.*)/))){end();h+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`}
- else if((m=l.match(/^\s*[-*]\s+(\[[ xX]\]\s+)?(.*)/))){if(!list){end();h+='<ul>';list=true}h+=`<li>${m[1]?(/x/i.test(m[1])?'☑ ':'☐ '):''}${inl(m[2])}</li>`}
+ else if((m=l.match(/^\s*[-*+]\s+(\[[ xX]\]\s+)?(.*)/)))item('ul',`<li>${m[1]?(/x/i.test(m[1])?'☑ ':'☐ '):''}${inl(m[2])}</li>`);
+ else if((m=l.match(/^\s*(\d+)[.)]\s+(.*)/)))item('ol',`<li value="${m[1]}">${inl(m[2])}</li>`);
+ else if((m=l.match(/^>\s?(.*)/))){end();h+=`<blockquote>${inl(m[1])||'<br>'}</blockquote>`}
+ else if(/^\s*(-{3,}|\*{3,})\s*$/.test(l)){end();h+='<hr>'}
  else if(l.trim()){end();h+=`<p>${inl(l)}</p>`}
  else if(rows.length)end()}
  if(code)h+=pre();end();return h}
@@ -96,7 +102,9 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  if(commits.length){b.push(`${commits.length>20?'20+':commits.length} commits${d.pushes?', pushed':''}<ul>${commits.slice(0,5).map(c=>`<li><code>${esc(c.slice(0,80))}</code></li>`).join('')}</ul>`)}
  if(files.length)b.push(`${files.length} files edited: ${files.slice(-6).map(f=>`<code>${esc(f)}</code>`).join(' ')}`);
  if(d.tests)b.push(`tests run ${d.tests}×`);if(d.agents)b.push(`${d.agents} subagents`);
- if(put('app',`
+ // the card stands apart: written again it would lose its place, a table that was scrolled sideways too
+ if(put('app','<div id="ov"></div><div id="cd"></div><p class="sub" id="up"></p>'))shown.ov=shown.cd=shown.up=null;
+ if(put('ov',`
  <h1><span class="dot" style="background:${busy?'var(--warn)':stale?'var(--mut)':'var(--ok)'}"></span>${esc(se.name||'session')}</h1>
  <div class="sub"><code>${esc(se.model||'?')}</code> · ${g.branch==null?'no git repository':esc(g.branch||'no branch')+(g.dirty?' · '+g.dirty+' uncommitted':g.dirty===null?' · status not read':' · clean')}${g.filterNote?'<br>'+esc(g.filterNote):''}</div>
  ${planLine(s)?`<div class="sub">☰ ${esc(planLine(s))}</div>`:''}
@@ -105,9 +113,8 @@ async function drawOverview(){const s=await ask('/state','overview');if(!s)retur
  ${spark(ov.history)?`<div class="sub">trend <span class="spark">${spark(ov.history)}</span></div>`:''}${u.costUsd!==undefined?`<div class="sub">cost $${u.costUsd.toFixed(2)}</div>`:''}
  <div class="row"><h2>Since you were away <span class="sub">(${s.state.since?ago(Date.now()-s.state.since):'session start'})</span></h2><button id="reset">⟲ Reset</button></div>
  <ul>${b.map(x=>`<li>${x}</li>`).join('')}</ul>
- ${(ov.timeline||[]).length?`<h2>Timeline</h2><ul class="tl">${ov.timeline.slice(-5).map(t=>`<li><span class="sub">${clk(t.at)}</span> ${esc(t.text)}</li>`).join('')}</ul>`:''}
- ${s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:''}
- <p class="sub">updated ${ago(Date.now()-s.updatedAt)}</p>`))$('reset').onclick=reset}
+ ${(ov.timeline||[]).length?`<h2>Timeline</h2><ul class="tl">${ov.timeline.slice(-5).map(t=>`<li><span class="sub">${clk(t.at)}</span> ${esc(t.text)}</li>`).join('')}</ul>`:''}`))$('reset').onclick=reset;
+ put('cd',s.card?`<h2>Card</h2><div class="card">${md(s.card)}</div>`:'');put('up','updated '+ago(Date.now()-s.updatedAt))}
 let sid; // the session that is shown
 async function reset(){let why='the dock does not answer';try{const r=await fetch('/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session:sid})});if(r.ok){setTimeout(draw,1500);return}why={404:'the dock has no record of this session',409:'this session has ended'}[r.status]||'HTTP '+r.status}catch{}alert('Not reset: '+why)}
 drawTabs();draw();setInterval(draw,3000);

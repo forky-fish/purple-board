@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-30, night)
 
-Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 is new.
+Read round q1229b (report `docs/audits/purple-board-q1229b-2026-12.md` in purple-orchestrator): lines -1 to -20 are built, -21 and -22 are new.
 Merged: #12-#48, #50, #51 (`main` `7ccac29`). All runs in heavy-run, `pb-q1229b-` before each name; logs and texts in the scratchpad.
 
 | PR | Line | Head | State |
@@ -43,8 +43,8 @@ Merged: #12-#48, #50, #51 (`main` `7ccac29`). All runs in heavy-run, `pb-q1229b-
 | #55 | -19 | `009e142` | in review, `gate19a`, `gate19b` green |
 
 - Merge order (brain:1): #49, #52, #53, #54; #55 is free.
-- purple-orchestrator #963 (worktree `pb-orch-q1229b6`): line -21, the notes of the review of #49. Build it after #49.
-- Open question: with the temporary folder behind a link (macOS) 12 tests on the git status fail; the run `link` shows why, on `main`. Then a register line.
+- purple-orchestrator #963 is merged: line -21, the notes of the review of #49. Build it after #49.
+- purple-orchestrator #967 (worktree `pb-orch-q1229b7`): line -22, a project opened through a link (F30). Free to build when merged.
 - An unstable test fell twice with only a comment added (`gate6o`, `gate1e`). `handmut90.mjs` names it the next time (`UNSTABLE`); then a register line.
 
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).

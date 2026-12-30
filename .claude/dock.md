@@ -7,8 +7,8 @@ Merged: #12-#48, #50, #51, purple-orchestrator #904, #937, #955, #957, #961 (lin
 
 ## Waiting for
 - merges in this order: #49, #52, #53, #54
-- review of purple-orchestrator #963 and of #11, #49, #52, #53, #54, #55
+- review of purple-orchestrator #967 and of #11, #49, #52, #53, #54, #55
 - owner decision: FR2l-pb-1, A8d-x-3, A8d-pb-1, G-pb-1
 
 ## Next
-Build -21 after #49; after #53 push C1 of #54 with `main` (`gate17c`), find out why 12 git status tests fail behind a linked temporary folder (`pb-q1229b-link`), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.
+Build -21 after #49; after #53 push C1 of #54 with `main` (`gate17c`), build -22 (a project opened through a link), answer conditions of the reviews, remove the worktrees after the merges. Then the round is done.

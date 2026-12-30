@@ -37,7 +37,7 @@ Merged: #12-#55 (`main` `48d339d`). All runs in heavy-run, `pb-q1229b-` before e
 | PR | Line | Head | State |
 |---|---|---|---|
 | #56 | -21 | `a077a8e` | in review, `gate21b` green (in `bwrap`) |
-| #57 | -22 | `a2bd1a8` | C1 of brain:7 (notes after a day) and two test cases are locally in `7021c54`; push when `gate22c` is green, numbers into `pb22.md` and to brain:7 |
+| #57 | -22 | `a2bd1a8` | C1 of brain:7 (notes after a day) and two test cases are locally in `7021c54`; push when `gate22d` is green, numbers into `pb22.md` and to brain:7 |
 | #58 | -24 | `806cacc` | in review, `gate24` green (358/358, 10/10) |
 
 - brain:1: after -22, -23 and -24 start no new block; handoff, then READY. The red commits run in their own job `red` (`redrun.sh`), the gates (`gatemerge.sh`) hold no failure marker.

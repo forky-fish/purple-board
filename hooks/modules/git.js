@@ -53,10 +53,14 @@ async function readBranch(ctx, repo) {
 // One find, no git per repository: discovery stays fast with a hundred repositories.
 async function discover(ctx) {
   const found = new Map() // path -> { path, worktree, mtime }
-  const top = await git(ctx, ctx.root, ['rev-parse', '--show-toplevel'])
+  // Git answers with real paths, the root can be behind a link: its place in the repository gives its real path too.
+  const said = (await git(ctx, ctx.root, ['rev-parse', '--show-toplevel', '--show-prefix']))?.split('\n') ?? []
+  const prefix = said.length > 1 && said.at(-1).endsWith('/') ? said.pop() : ''
+  const top = said.join('\n')
+  const root = top ? (top.replace(/\/$/, '') + '/' + prefix).replace(/(.)\/$/, '$1') : ctx.root
   if (top) found.set(top, { path: top, worktree: false, mtime: Infinity })
   try {
-    const r = await ctx.run(['find', ctx.root, '-maxdepth', '3', '-name', 'node_modules', '-prune', '-o', '-name', '.git', '-printf', '%y %T@ %p\n'], 10000)
+    const r = await ctx.run(['find', '-H', root, '-maxdepth', '3', '-name', 'node_modules', '-prune', '-o', '-name', '.git', '-printf', '%y %T@ %p\n'], 10000)
     for (const line of r.stdout.split('\n')) {
       const m = line.match(/^([df]) ([\d.]+) (.+)\/\.git$/)
       if (m && !found.has(m[3])) found.set(m[3], { path: m[3], worktree: m[1] === 'f', mtime: Number(m[2]) })
@@ -65,7 +69,7 @@ async function discover(ctx) {
   let repos = [...found.values()].sort((a, b) => (a.path === top ? -1 : b.path === top ? 1 : a.path.localeCompare(b.path))).slice(0, MAX_REPOS)
   for (const repo of repos) {
     repo.branch = await readBranch(ctx, repo)
-    repo.rel = relative(ctx.root, repo.path)
+    repo.rel = relative(root, repo.path)
   }
   repos = repos.filter((repo) => repo.branch) // drops stray .git entries that are no repository
   // Default: the repository containing the root. Nested repositories are never picked

@@ -230,7 +230,8 @@ const CALLERS = {
 
 // A repository with one committed file of an old time, one untracked file and what `arm` adds.
 function filterRepo(arm) {
-  const base = tmp('sdock-filter-'), marker = path.join(base, 'RAN'), script = path.join(base, 'filter.sh')
+  const base = path.join(tmp('sdock-filter-'), 'link'), marker = path.join(base, 'RAN'), script = path.join(base, 'filter.sh')
+  fs.symlinkSync(tmp('sdock-filter-'), base) // the project is behind a link (PBq1229b-22)
   fs.writeFileSync(script, `#!/bin/sh\necho ran >> '${marker}'\ncat\n`, { mode: 0o755 })
   const g = (dir, ...args) => {
     const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { env, encoding: 'utf8' })

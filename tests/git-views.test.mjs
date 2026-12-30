@@ -121,7 +121,7 @@ test('status view: git runs with the safe options in the repository, with its ti
   assert.deepEqual([status.timeout, status.cwd], [8000, '/r'])
   assert.deepEqual(ctx.calls.find((c) => c.argv[7] === 'stash').argv.slice(7), ['stash', 'list'])
   const find_ = ctx.calls.find((c) => c.argv[0] === 'find')
-  assert.deepEqual(find_.argv, ['find', '/r', '-maxdepth', '3', '-name', 'node_modules', '-prune', '-o', '-name', '.git', '-printf', '%y %T@ %p\n'])
+  assert.deepEqual(find_.argv, ['find', '-H', '/r', '-maxdepth', '3', '-name', 'node_modules', '-prune', '-o', '-name', '.git', '-printf', '%y %T@ %p\n'])
   assert.equal(find_.timeout, 10000)
   const thrown = make({ run: async () => { throw new Error('boom') } })
   await git.load(thrown)

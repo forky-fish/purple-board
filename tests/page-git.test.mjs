@@ -11,7 +11,7 @@ async function gitLine(git) {
   const state = { updatedAt: Date.now(), state: {}, view: { session: { name: 'n', model: 'm' }, usage: {}, git } }
   vm.runInNewContext(script, { document: { getElementById: node }, localStorage: { getItem: () => null }, setInterval: () => {}, fetch: async () => ({ json: async () => state }) })
   await new Promise(setImmediate)
-  const line = node('app').innerHTML.match(/<code>m<\/code> · ([\s\S]*?)<\/div>/)
+  const line = (node('app').innerHTML + node('ov').innerHTML).match(/<code>m<\/code> · ([\s\S]*?)<\/div>/)
   assert.ok(line, 'the overview was not drawn')
   return line[1]
 }

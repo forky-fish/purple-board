@@ -31,7 +31,7 @@ Not covered by mutants: the inline-style renderer of `bin/session-dock` mixes up
 
 ## Resume (2026-12-29, noon)
 
-Audit lines: #12-#48 and #50 merged (`main` `07d7cd0`; #38 was checked in Firefox by brain:2). In review: #49 (PBq1229b-15), #51 (-18, on -16; head `ad5acd6` with `main`, tree `c1c72a4c`, at brain:7), #52 (-20), #53 (-12; head `2f0e749` after a finding of brain:5, do not move it, `pb-q1229b-gate12l` queued: report it to brain:5 and put it into `pb12.md`),
+Audit lines: #12-#48 and #50 merged (`main` `07d7cd0`; #38 was checked in Firefox by brain:2). In review: #49 (PBq1229b-15), #51 (-18, on -16; head `ad5acd6` with `main`, tree `c1c72a4c`, at brain:7), #52 (-20), #54 (-17, `f8bdb54`; conflicts with #53, take `main` in after its merge), #53 (-12; head `2f0e749` after a finding of brain:5, do not move it, `pb-q1229b-gate12l` queued: report it to brain:5 and put it into `pb12.md`),
 and the read round q1229b is merged (purple-orchestrator #922). Built and pushed, PR only on a green gate, all in heavy-run (`pb-q1229b-` before each name):
 Notes of the reviews of #32, #36, #37: lines PBq1229b-11, -12 (after -1), -13 and -14 in purple-orchestrator #937, merged.
 - Order: #44 before #45 (brain:1). The overlap is resolved on `prep/pbq1229b-1-on-44` (pushed as a backup, no PR; `openedAt` in `open()`, `cmd?.reset >= c.openedAt` in `start()`, tests adapted, one new). It also has the three points of the review of #45 by brain:7 (model and turns before the check; the state of a session stays in memory, unless another process wrote the record since). `gate1n`: 308/308, brain:7's random runs clean, 9 of 10 mutants; the tenth was built wrongly, `b-1p.json` has it right (twice). The last run is `jobb1p.sh` as `pb-q1229b-gate1p`. After the merge of #44: fast-forward `claude/pbq1229b-1` to it, take `main` in, whole suite, new head to brain:7.
@@ -45,7 +45,7 @@ Register lines to write (one PR in purple-orchestrator, with the unstable test w
 - purple-orchestrator #961 is merged: lines -19 (after -18) and -20. #963 (worktree `pb-orch-q1229b6`) has line -21, the notes of the review of #49.
 - Merge order (brain:1): #51, #49 (approved), #52, #53. 
 `pb-q1229b-suite5` is green: #49, #50, #51 and -17 on `main` `b64b58b`; the numbers are in the texts.
-Next: the pull requests of -17 (`pb17.md`) when its gate is green (-17: `gate17` 7/7, `gate17n` 7/8, the test is corrected, `gate17p` runs the eight again); -19 (worktree `pbq1229b-19`, red `7c5727c`, change `487bc94` and a test after it, `pb-q1229b-gate19a`, `-gate19b`, text `pb19.md`, looked at in Firefox) after #51, on which it is built.
+Next: the pull request of -19 (worktree `pbq1229b-19`, red `7c5727c`, change `487bc94` and a test after it, `pb-q1229b-gate19a`, `-gate19b`, text `pb19.md`, looked at in Firefox) after #51, on which it is built.
 Task tools are off by default in 2.1.358, so the Plan tab stays empty in a usual session (told to the owner, no decision yet).
 Next: read the verdicts, answer conditions on the same branch (first check that the PR is still open),
 remove the worktrees `~/Workspaces/.worktrees/{pbq1229-2,pbq1229-3,pbq1229b-*}` after the merges. FR2l-pb-1, A8d-x-3, A8d-pb-1 and

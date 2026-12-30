@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { ROOT, tmp } from './helpers.mjs'
+import { ROOT, remove, tmp } from './helpers.mjs'
 
 const HELPERS = pathToFileURL(path.join(ROOT, 'tests', 'helpers.mjs')).href
 const START = `const { tmp } = await import(${JSON.stringify(HELPERS)}); const fs = await import('node:fs'); const dir = tmp('sdock-x-'); fs.writeFileSync(dir + '/file', '1'); console.log(dir);`
@@ -66,6 +66,17 @@ test('what cannot be removed at once does not keep the rest: a read-only folder 
   try {
     assert.equal(r.status, 0, r.stderr); assert.deepEqual(left(base), [])
     assert.deepEqual([fs.readFileSync(path.join(locked, 'mine'), 'utf8'), fs.statSync(locked).mode & 0o777, fs.statSync(path.join(locked, 'mine')).mode & 0o200], ['kept', 0o500, 0o200])
+  } finally { fs.chmodSync(locked, 0o700) }
+})
+
+test('PBq1229b-21: a link that cannot be removed keeps its target as it is', () => {
+  const base = tmp(), target = path.join(base, 'target'), locked = path.join(base, 'locked'), link = path.join(locked, 'link')
+  fs.mkdirSync(target); fs.writeFileSync(path.join(target, 'mine'), 'kept'); fs.chmodSync(target, 0o750)
+  fs.mkdirSync(locked); fs.symlinkSync(target, link); fs.chmodSync(locked, 0o500)
+  assert.ok(fs.realpathSync(link).startsWith(fs.realpathSync(base) + path.sep)) // whatever remove() does, it stays in the folder of this test
+  try {
+    remove(link)
+    assert.deepEqual([left(target), fs.readFileSync(path.join(target, 'mine'), 'utf8'), fs.statSync(target).mode & 0o777], [['mine'], 'kept', 0o750])
   } finally { fs.chmodSync(locked, 0o700) }
 })
 
